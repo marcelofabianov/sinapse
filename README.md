@@ -39,32 +39,22 @@ Bom saber:
 ## Pré-requisitos
 
 - **Para usar:** Linux de 64 bits com systemd e um ambiente gráfico, de preferência o GNOME. O que mais ele precisa é instalado junto com o pacote.
-- **Para gerar o pacote:** Rust 1.97 ou mais novo, Node.js 22.12 ou mais novo, pnpm 10 e as bibliotecas de desenvolvimento do WebKitGTK 4.1.
 - **Opcional:** placa AMD com o driver `amdgpu`, para os dados da GPU. Com outra placa, essa parte não aparece.
 
 O Sinapse tem pacote para **Fedora** (`.rpm`) e **Ubuntu 22.04 ou mais novo** (`.deb`). Foi desenvolvido no Fedora 42 com GNOME; no Ubuntu, foi testado só em containers.
 
 ## Instalação
 
-Com os pré-requisitos prontos, gere e instale o pacote da sua distro:
+Baixe o pacote da sua distro na [página da versão mais nova](https://github.com/marcelofabianov/sinapse/releases/latest) e, na pasta do download, instale-o:
 
 ```bash
-git clone https://github.com/marcelofabianov/sinapse.git
-cd sinapse
-pnpm install
-
-# Fedora
-pnpm tauri build --bundles rpm
-sudo dnf install ./src-tauri/target/release/bundle/rpm/Sinapse-*.rpm
-
-# Ubuntu
-pnpm tauri build --bundles deb
-sudo apt install ./src-tauri/target/release/bundle/deb/Sinapse_*.deb
+sudo dnf install ./Sinapse-*.rpm     # Fedora
+sudo apt install ./Sinapse_*.deb     # Ubuntu
 ```
 
 Depois, abra o **Sinapse** pelo menu de aplicativos.
 
-O **[guia de instalação](INSTALACAO.md)** tem o passo a passo completo: bibliotecas de cada distro, como atualizar e remover, o que foi testado e problemas comuns.
+O **[guia de instalação](INSTALACAO.md)** mostra também como gerar o pacote a partir do código, atualizar e remover, o que foi testado e os problemas comuns.
 
 ## Como funciona
 
@@ -106,7 +96,7 @@ Esses registros são formatos internos e podem mudar numa atualização do Claud
 
 ## Desenvolvimento
 
-Prepare o ambiente pelos [pré-requisitos do guia](INSTALACAO.md#pré-requisitos).
+Prepare o ambiente pelos [pré-requisitos do guia](INSTALACAO.md#pré-requisitos). As mudanças de cada versão ficam no [CHANGELOG.md](CHANGELOG.md).
 
 ```bash
 pnpm tauri dev       # abre com recarga automática
