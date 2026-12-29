@@ -1,5 +1,6 @@
 pub mod control;
 pub mod metrics;
+pub mod sessions;
 
 pub fn run() {
     tauri::Builder::default()
