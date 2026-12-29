@@ -1,3 +1,4 @@
+pub mod control;
 pub mod metrics;
 
 pub fn run() {
