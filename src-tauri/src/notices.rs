@@ -1,12 +1,14 @@
 //! Desktop notifications: a session waiting, a finished task, a hot machine.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
+use crate::git::{Alert, Project};
 use crate::metrics::{AgentKind, Snapshot};
 use crate::sessions::{Session, SessionState};
 
@@ -25,6 +27,7 @@ pub struct Preferences {
     waiting: bool,
     finished: bool,
     heat: bool,
+    shared_folder: bool,
     /// Hides titles and folders, as in the window.
     discreet: bool,
 }
@@ -138,6 +141,41 @@ fn tool_name(kind: AgentKind) -> &'static str {
     }
 }
 
+/// Sessions that were already announced as sharing a folder. They alternate
+/// between working and waiting all the time, so each group is announced once.
+#[derive(Default)]
+pub struct FolderWatch(HashSet<(PathBuf, Vec<String>)>);
+
+impl FolderWatch {
+    pub fn observe(&mut self, projects: &[Project], preferences: Preferences) -> Vec<Notice> {
+        let mut notices = Vec::new();
+        for project in projects {
+            for worktree in &project.worktrees {
+                if !worktree.alerts.contains(&Alert::SharedFolder) {
+                    continue;
+                }
+                let group = (worktree.directory.clone(), worktree.sessions.clone());
+                if self.0.insert(group) && preferences.shared_folder {
+                    notices.push(shared_folder(project, preferences.discreet));
+                }
+            }
+        }
+        notices
+    }
+}
+
+fn shared_folder(project: &Project, discreet: bool) -> Notice {
+    let place = if discreet {
+        "de um projeto".to_owned()
+    } else {
+        format!("de {}", project.name)
+    };
+    Notice {
+        title: "Duas ou mais sessões na mesma pasta".to_owned(),
+        body: format!("Elas estão trabalhando na pasta {place}. Uma pode sobrescrever a outra."),
+    }
+}
+
 #[derive(Default)]
 struct Heat {
     hot_since: Option<Instant>,
@@ -192,11 +230,13 @@ impl HeatWatch {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::Worktree;
 
     const ALL: Preferences = Preferences {
         waiting: true,
         finished: true,
         heat: true,
+        shared_folder: true,
         discreet: false,
     };
 
@@ -276,6 +316,50 @@ mod tests {
             ..ALL
         };
         assert!(!announced(&steps, discreet)[0].body.contains("Tarefa"));
+    }
+
+    fn project(sessions: &[&str], alerts: &[Alert]) -> Project {
+        Project {
+            name: "loja".into(),
+            directory: "/p/loja".into(),
+            base: None,
+            stashes: 0,
+            worktrees: vec![Worktree {
+                directory: "/p/loja".into(),
+                sessions: sessions.iter().map(|id| (*id).to_owned()).collect(),
+                alerts: alerts.to_vec(),
+                ..Worktree::default()
+            }],
+        }
+    }
+
+    #[test]
+    fn announces_each_group_sharing_a_folder_once() {
+        let mut watch = FolderWatch::default();
+        let mut count = |sessions: &[&str], alerts: &[Alert]| {
+            watch.observe(&[project(sessions, alerts)], ALL).len()
+        };
+        assert_eq!(count(&["a", "b"], &[]), 0);
+        assert_eq!(count(&["a", "b"], &[Alert::SharedFolder]), 1);
+        assert_eq!(count(&["a", "b"], &[]), 0);
+        assert_eq!(count(&["a", "b"], &[Alert::SharedFolder]), 0);
+        assert_eq!(count(&["a", "b", "c"], &[Alert::SharedFolder]), 1);
+    }
+
+    #[test]
+    fn shared_folder_notice_respects_preferences() {
+        let projects = [project(&["a", "b"], &[Alert::SharedFolder])];
+        let body = |preferences| {
+            let mut notices = FolderWatch::default().observe(&projects, preferences);
+            notices.pop().map(|notice| notice.body)
+        };
+        assert!(body(ALL).unwrap().contains("loja"));
+        let discreet = Preferences {
+            discreet: true,
+            ..ALL
+        };
+        assert!(!body(discreet).unwrap().contains("loja"));
+        assert_eq!(body(Preferences::default()), None);
     }
 
     #[test]

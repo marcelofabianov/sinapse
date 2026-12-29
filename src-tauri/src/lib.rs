@@ -1,4 +1,5 @@
 pub mod control;
+pub mod git;
 pub mod metrics;
 mod notices;
 pub mod sessions;
@@ -8,14 +9,19 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use control::limits::Limits;
 use control::{ControlError, Target};
+use git::{GitReader, Project};
 use metrics::{Collector, ProcessSample, SAMPLE_INTERVAL, Snapshot};
-use notices::{HeatWatch, Notice, Preferences, SessionWatch};
+use notices::{FolderWatch, HeatWatch, Notice, Preferences, SessionWatch};
 use sessions::{Session, SessionReader};
 use tauri::{State, ipc::Channel};
+
+const GIT_INTERVAL: Duration = Duration::from_secs(5);
+/// How long a new session, or the end of the stream, may take to be noticed.
+const GIT_TICK: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Default)]
 struct App {
@@ -25,6 +31,8 @@ struct App {
     /// Sessions the window may act on, by id. Filled only by the reader.
     targets: Arc<Mutex<HashMap<String, Target>>>,
     preferences: Arc<Mutex<Preferences>>,
+    /// Last sessions read, for the Git reader, which has its own pace.
+    sessions: Arc<Mutex<Vec<Session>>>,
 }
 
 impl App {
@@ -64,6 +72,7 @@ fn stream_metrics(
     app: State<'_, App>,
     channel: Channel<Snapshot>,
     sessions: Channel<Vec<Session>>,
+    projects: Channel<Vec<Project>>,
 ) -> Result<(), String> {
     let mut collector = Collector::new().map_err(|error| error.to_string())?;
     let app = app.inner().clone();
@@ -74,6 +83,9 @@ fn stream_metrics(
     let (processes, pending) = sync_channel(1);
     let reader_app = app.clone();
     thread::spawn(move || stream_sessions(&reader_app, &pending, &sessions));
+
+    let git_app = app.clone();
+    thread::spawn(move || stream_projects(&git_app, id, &projects));
 
     thread::spawn(move || {
         let mut heat = HeatWatch::default();
@@ -107,6 +119,7 @@ fn stream_sessions(
     while let Ok(processes) = pending.recv() {
         let sessions = reader.poll(&processes);
         app.update_targets(&sessions);
+        lock(&app.sessions).clone_from(&sessions);
         let preferences = *lock(&app.preferences);
         watch
             .observe(&sessions, preferences, Instant::now())
@@ -115,6 +128,36 @@ fn stream_sessions(
         if channel.send(sessions).is_err() {
             break;
         }
+    }
+}
+
+/// Reads Git every few seconds, or right away when a session opens or closes.
+fn stream_projects(app: &App, id: u64, channel: &Channel<Vec<Project>>) {
+    let mut reader = GitReader::default();
+    let mut watch = FolderWatch::default();
+    let mut last: Option<(Instant, Vec<String>)> = None;
+    while app.stream.load(Ordering::SeqCst) == id {
+        let sessions = lock(&app.sessions).clone();
+        let places: Vec<String> = sessions.iter().map(|s| s.directory.clone()).collect();
+        let fresh = last
+            .as_ref()
+            .is_some_and(|(at, known)| at.elapsed() < GIT_INTERVAL && *known == places);
+        if !fresh {
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_millis() as u64);
+            let projects = reader.read(&sessions, now);
+            let preferences = *lock(&app.preferences);
+            watch
+                .observe(&projects, preferences)
+                .into_iter()
+                .for_each(Notice::show);
+            if channel.send(projects).is_err() {
+                break;
+            }
+            last = Some((Instant::now(), places));
+        }
+        thread::sleep(GIT_TICK);
     }
 }
 

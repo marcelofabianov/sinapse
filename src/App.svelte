@@ -2,9 +2,11 @@
   import { onMount } from 'svelte';
   import Core from './lib/Core.svelte';
   import HardwareCard from './lib/HardwareCard.svelte';
+  import McpPanel from './lib/McpPanel.svelte';
   import Sessions from './lib/Sessions.svelte';
   import Sparkline from './lib/Sparkline.svelte';
   import Timeline from './lib/Timeline.svelte';
+  import Worktrees from './lib/Worktrees.svelte';
   import { bytes, celsius, percent, rate } from './lib/format';
   import { connect, live } from './lib/store.svelte';
   import { HARDWARE, HARDWARE_ALT, cpuHeat, gpuHeat } from './lib/theme';
@@ -98,6 +100,8 @@
 
     <Timeline />
     <Sessions />
+    <Worktrees />
+    <McpPanel sessions={live.sessions} />
   {:else}
     <p class="status">Lendo os sensores…</p>
   {/if}

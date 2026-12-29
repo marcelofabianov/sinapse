@@ -4,6 +4,13 @@ As mudanças do Sinapse, da mais nova para a mais antiga. As versões seguem o [
 
 ## [Não lançado]
 
+### Novo
+
+- **Seção Worktrees:** branch, sessão em uso, linhas, arquivos, conflitos e commits sem push de cada pasta de trabalho dos projetos com sessão aberta.
+- **Alertas do Git:** sessões na mesma pasta, conflito, operação não concluída, trabalho em risco e worktree sem pasta.
+- **Aviso do GNOME** quando duas sessões trabalham na mesma pasta, com opção de desligar.
+- **Cartão da sessão:** mostra de qual projeto é a worktree.
+
 ## [0.1.0] - 2026-12-29
 
 ### Novo

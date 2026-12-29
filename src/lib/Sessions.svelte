@@ -1,6 +1,5 @@
 <script lang="ts">
   import AgentCard from './AgentCard.svelte';
-  import McpPanel from './McpPanel.svelte';
   import SessionCard from './SessionCard.svelte';
   import { plural } from './format';
   import { preferences, savePreferences } from './preferences.svelte';
@@ -8,12 +7,6 @@
   import type { SessionState } from './types';
 
   const ORDER: SessionState[] = ['waiting', 'working', 'idle'];
-
-  let now = $state(Date.now());
-  $effect(() => {
-    const clock = setInterval(() => (now = Date.now()), 1_000);
-    return () => clearInterval(clock);
-  });
 
   const sessions = $derived(
     live.sessions.toSorted((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state)),
@@ -56,11 +49,12 @@
   <label><input type="checkbox" bind:checked={preferences.waiting} /> uma sessão esperar por mim</label>
   <label><input type="checkbox" bind:checked={preferences.finished} /> uma tarefa longa terminar</label>
   <label><input type="checkbox" bind:checked={preferences.heat} /> a CPU ou a GPU passar de 90 °C</label>
+  <label><input type="checkbox" bind:checked={preferences.sharedFolder} /> duas sessões usarem a mesma pasta</label>
 </fieldset>
 
 <div class="grid">
   {#each sessions as session (session.id)}
-    <SessionCard {session} {now} discreet={preferences.discreet} />
+    <SessionCard {session} now={live.clock} discreet={preferences.discreet} />
   {/each}
   {#each others as agent (agent.kind)}
     <AgentCard {agent} />
@@ -69,8 +63,6 @@
 {#if sessions.length + others.length === 0}
   <p class="card">Nenhuma IA aberta agora. Abra o Claude ou o Codex num terminal e a sessão aparece aqui.</p>
 {/if}
-
-<McpPanel {sessions} />
 
 <style>
   .bar {

@@ -2,11 +2,18 @@
   import SessionControls from './SessionControls.svelte';
   import { bytes, compact, duration, percent, plural } from './format';
   import { STATES, action, folderName, modelName } from './labels';
+  import { live } from './store.svelte';
   import { AGENTS } from './theme';
   import type { Session } from './types';
 
   let { session, now, discreet }: { session: Session; now: number; discreet: boolean } = $props();
 
+  // In a linked worktree, the project says more than the folder name.
+  const worktreeOf = $derived(
+    live.projects.find((project) =>
+      project.worktrees.some((tree) => !tree.isMain && tree.sessions.includes(session.id)),
+    )?.name,
+  );
   const state = $derived(STATES[session.state]);
   const elapsed = $derived(
     session.stateSince ? duration(Math.max(0, Math.round((now - session.stateSince) / 1000))) : '',
@@ -39,7 +46,9 @@
   {:else}
     <p class="title" title={session.title}>{session.title ?? 'Sem título'}</p>
     <p class="place" title={session.directory}>
-      {folderName(session.directory)}{session.branch ? ` · ${session.branch}` : ''}
+      {worktreeOf ? `Worktree de ${worktreeOf}` : folderName(session.directory)}{session.branch
+        ? ` · ${session.branch}`
+        : ''}
     </p>
   {/if}
   <p class="action">{action(session)}</p>

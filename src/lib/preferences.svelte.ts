@@ -1,7 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
 
 const KEY = 'sinapse.preferences';
-const DEFAULTS = { waiting: true, finished: true, heat: true, discreet: false };
+const DEFAULTS = {
+  waiting: true,
+  finished: true,
+  heat: true,
+  sharedFolder: true,
+  discreet: false,
+};
 
 function load(): typeof DEFAULTS {
   try {

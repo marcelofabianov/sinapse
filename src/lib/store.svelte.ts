@@ -1,6 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { savePreferences } from './preferences.svelte';
-import type { AgentKind, Session, Snapshot } from './types';
+import type { AgentKind, Project, Session, Snapshot } from './types';
 
 const HARDWARE_WINDOW_MS = 65_000;
 const TIMELINE_WINDOW_MS = 190_000;
@@ -31,6 +31,9 @@ export const timeline: TimelinePoint[] = [];
 class Live {
   snapshot = $state.raw<Snapshot | null>(null);
   sessions = $state.raw<Session[]>([]);
+  projects = $state.raw<Project[]>([]);
+  /** Wall clock, refreshed every second for the "há 5 min" labels. */
+  clock = $state(Date.now());
   stale = $state(false);
   error = $state<string | null>(null);
 }
@@ -85,13 +88,18 @@ export function connect(): () => void {
   sessions.onmessage = (open) => {
     live.sessions = open;
   };
-  invoke('stream_metrics', { channel, sessions }).catch((cause: unknown) => {
+  const projects = new Channel<Project[]>();
+  projects.onmessage = (open) => {
+    live.projects = open;
+  };
+  invoke('stream_metrics', { channel, sessions, projects }).catch((cause: unknown) => {
     live.error = String(cause);
   });
   savePreferences().catch((cause: unknown) => {
     live.error = String(cause);
   });
   const watchdog = setInterval(() => {
+    live.clock = Date.now();
     live.stale = lastArrival > 0 && performance.now() - lastArrival > STALE_MS;
   }, 1_000);
   return () => clearInterval(watchdog);
