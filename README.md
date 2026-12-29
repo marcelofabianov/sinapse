@@ -1,0 +1,128 @@
+<p align="center"><img src="src-tauri/icon.svg" width="96" alt=""></p>
+
+# Sinapse
+
+Painel em tempo real que mostra o que as IAs fazem com o hardware do seu computador. Ele também avisa quando uma sessão precisa de você e permite limitar ou encerrar sessões do Claude e do Codex.
+
+<p align="center"><img src="_docs/imagens/painel.png" width="900" alt="Painel com o uso da CPU por IA, os cartões de hardware, a linha do tempo, as sessões abertas e os servidores MCP"></p>
+
+<p align="center"><em>Os projetos e títulos da imagem são fictícios.</em></p>
+
+## O que mostra
+
+- **Núcleo:** quanto da CPU cada IA usa agora. O brilho muda quando a CPU ou a GPU esquenta.
+- **Hardware:** CPU por núcleo, GPU, memória da GPU, RAM, disco e rede, com os últimos 60 segundos.
+- **Linha do tempo:** CPU total e a parte de cada IA nos últimos 3 minutos.
+- **Sessões do Claude e do Codex:** tarefa, pasta, branch, ação atual, modelo, esforço, contexto, tokens, subagentes, skills, CPU e memória.
+- **Servidores MCP do Claude:** quais estão conectados, quais falharam e quantas chamadas cada um recebeu.
+- **Gemini, OpenCode e Ollama:** CPU, memória, sessões e processos, quando estão abertos.
+
+O hardware é lido 4 vezes por segundo, e os processos e as sessões, 1 vez por segundo.
+
+## O que controla
+
+| Ação | O que faz |
+|---|---|
+| **Avisos do GNOME** | Avisa quando uma sessão espera por você há 5 segundos, quando termina uma tarefa de mais de 30 segundos e quando a CPU ou a GPU fica acima de 90 °C por 10 segundos |
+| **Modo econômico** | Faz a sessão e tudo o que ela abriu cederem a CPU quando outro programa precisa |
+| **Limites** | Define um teto de CPU e de memória para a sessão. Acima do teto de memória, ela fica lenta, mas não é encerrada |
+| **Encerrar** | Pede para a sessão sair, com confirmação e sem forçar |
+| **Ocultar títulos e pastas** | Esconde os detalhes na tela e nos avisos, para quando você compartilhar a tela |
+
+Bom saber:
+
+- O limite de memória conta só o que for usado depois de ligado.
+- O Sinapse não encontra nos registros do Codex quando ele espera uma resposta. Esse aviso só vale para o Claude.
+- O Codex não restaura o terminal ao ser encerrado assim. Se a digitação ficar estranha, digite `reset`.
+- Os avisos param quando o Sinapse fecha. Os limites continuam até você tirá-los ou a sessão terminar.
+
+## Pré-requisitos
+
+- **Para usar:** Linux de 64 bits com systemd e um ambiente gráfico, de preferência o GNOME. O que mais ele precisa é instalado junto com o pacote.
+- **Opcional:** placa AMD com o driver `amdgpu`, para os dados da GPU. Com outra placa, essa parte não aparece.
+
+O Sinapse tem pacote para **Fedora** (`.rpm`) e **Ubuntu 22.04 ou mais novo** (`.deb`). Foi desenvolvido no Fedora 42 com GNOME; no Ubuntu, foi testado só em containers.
+
+## Instalação
+
+Baixe o pacote da sua distro na [página da versão mais nova](https://github.com/marcelofabianov/sinapse/releases/latest) e, na pasta do download, instale-o:
+
+```bash
+sudo dnf install ./Sinapse-*.rpm     # Fedora
+sudo apt install ./Sinapse_*.deb     # Ubuntu
+```
+
+Depois, abra o **Sinapse** pelo menu de aplicativos.
+
+O **[guia de instalação](INSTALACAO.md)** mostra também como gerar o pacote a partir do código, atualizar e remover, o que foi testado e os problemas comuns.
+
+## Como funciona
+
+O Sinapse usa [Tauri 2](https://tauri.app): a coleta é em Rust, e a interface, em Svelte e TypeScript. Ele não usa root e não acessa a internet.
+
+| Parte | De onde vem |
+|---|---|
+| CPU, memória e processos | `/proc`, com a biblioteca `sysinfo` |
+| GPU, temperaturas, disco e rede | Arquivos do kernel em `/sys` |
+| Sessões do Claude | `~/.claude/sessions` e `~/.claude/projects` |
+| Servidores MCP do Claude | `~/.cache/claude-cli-nodejs` |
+| Sessões do Codex | `~/.codex/sessions` e `~/.codex/session_index.jsonl` |
+| Modo econômico e limites | systemd do seu usuário |
+
+### Como a conta é feita
+
+- Cada processo conta para a IA mais próxima acima dele. Um build iniciado pelo Claude entra no uso do Claude.
+- 100% de CPU é a máquina inteira, não um núcleo.
+- A memória é a soma dos processos. O que eles compartilham conta mais de uma vez, então o valor real é um pouco menor.
+- Quando o modelo roda na nuvem, aparece só o que a ferramenta executa neste computador.
+- O Codex não registra o uso de skills. O número vem dos arquivos `SKILL.md` que ele abriu.
+- O estado do MCP é o último que o Claude registrou, não um teste feito na hora.
+
+### Limites por sessão
+
+Terminais costumam deixar várias sessões no mesmo grupo de recursos. Por isso, a sessão limitada passa para um grupo próprio, `sinapse-<pid>-<início>.scope`, e fica nele até terminar, mesmo depois de tirar os limites. Para ver os grupos:
+
+```bash
+systemctl --user list-units 'sinapse-*'
+```
+
+## Privacidade
+
+- Os registros do Claude e do Codex contêm as conversas inteiras. O Sinapse os lê sem alterar e aproveita só os campos do painel.
+- Perguntas, respostas e comandos não são guardados nem exibidos. Os títulos das tarefas aparecem, e você pode ocultá-los.
+- As métricas não são gravadas nem enviadas. Ficam salvas só as suas preferências de avisos e de exibição.
+
+Esses registros são formatos internos e podem mudar numa atualização do Claude ou do Codex. Se isso acontecer, algumas informações podem sumir dos cartões.
+
+## Desenvolvimento
+
+Prepare o ambiente pelos [pré-requisitos do guia](INSTALACAO.md#pré-requisitos). As mudanças de cada versão ficam no [CHANGELOG.md](CHANGELOG.md).
+
+```bash
+pnpm tauri dev       # abre com recarga automática
+pnpm check           # confere os tipos da interface
+```
+
+Dentro de `src-tauri`:
+
+```bash
+cargo test                                  # testes que não dependem do sistema
+cargo test --test control -- --ignored      # limites e saída, com o systemd real
+cargo clippy --all-targets -- -D warnings   # lint
+cargo run --example coleta                  # imprime as métricas em JSON
+cargo run --example sessoes                 # imprime as sessões abertas em JSON
+```
+
+Os testes com o systemd usam processos criados por eles e não tocam nas suas sessões. A saída de `sessoes` inclui títulos e pastas; confira antes de compartilhar.
+
+| Pasta | O que tem |
+|---|---|
+| `src/` | Interface |
+| `src-tauri/src/metrics/` | Hardware e uso por IA |
+| `src-tauri/src/sessions/` | Sessões, subagentes, skills e MCP |
+| `src-tauri/src/control/` | Limites e encerramento |
+| `src-tauri/src/notices.rs` | Avisos do GNOME |
+
+## Licença
+
+[MIT](LICENSE)
