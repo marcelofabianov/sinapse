@@ -4,7 +4,7 @@
 
 Painel em tempo real que mostra o que as IAs fazem com o hardware do seu computador. Ele também avisa quando uma sessão precisa de você e permite limitar ou encerrar sessões do Claude e do Codex.
 
-<p align="center"><img src="_docs/imagens/painel.png" width="900" alt="Painel com o uso da CPU por IA, os cartões de hardware, a linha do tempo, as sessões abertas, as worktrees e os servidores MCP"></p>
+<p align="center"><img src="_docs/imagens/painel.png" width="900" alt="Painel com o uso da CPU por IA, os cartões de hardware, as sessões abertas, as worktrees e os espaços no topo"></p>
 
 <p align="center"><em>Os projetos e títulos da imagem são fictícios.</em></p>
 
@@ -18,6 +18,8 @@ Painel em tempo real que mostra o que as IAs fazem com o hardware do seu computa
 - **Servidores MCP do Claude:** quais estão conectados, quais falharam e quantas chamadas cada um recebeu.
 - **Gemini, OpenCode e Ollama:** CPU, memória, sessões e processos, quando estão abertos.
 
+Cada parte do painel é uma seção que abre e fecha com um clique. Fechada, ela vira uma linha com o resumo e os alertas. O Sinapse lembra o que você deixou aberto.
+
 O hardware é lido 4 vezes por segundo, e os processos e as sessões, 1 vez por segundo. O Git é lido a cada 5 segundos.
 
 A seção Worktrees destaca o que pede atenção:
@@ -26,6 +28,16 @@ A seção Worktrees destaca o que pede atenção:
 - conflito, ou merge, rebase, cherry-pick ou revert não concluído
 - trabalho sem commit ou sem push, sem sessão aberta há mais de 1 hora
 - worktree cuja pasta não existe mais
+
+## Espaços
+
+Um espaço mostra só as sessões, as worktrees e os servidores MCP das pastas que você escolher. Serve para separar, por exemplo, o trabalho dos projetos pessoais. Clique em **Criar espaços**, escolha uma pasta e dê um nome.
+
+- O espaço inclui tudo o que está dentro das pastas dele. Uma worktree em outro lugar acompanha o projeto dela.
+- O hardware e a linha do tempo continuam mostrando a máquina inteira.
+- O painel conta as sessões que ficaram de fora e marca com ▲ o espaço em que uma sessão espera por você.
+- Os avisos do GNOME valem para todos os espaços.
+- Gemini, OpenCode e Ollama só aparecem em **Todos**, porque o Sinapse não sabe em que pasta eles estão.
 
 ## O que controla
 
@@ -104,7 +116,7 @@ systemctl --user list-units 'sinapse-*'
 - Os registros do Claude e do Codex contêm as conversas inteiras. O Sinapse os lê sem alterar e aproveita só os campos do painel.
 - Perguntas, respostas e comandos não são guardados nem exibidos. Os títulos das tarefas aparecem, e você pode ocultá-los.
 - Do Git, o painel mostra nomes de projeto, pasta e branch, e contagens. Nomes de arquivos e mensagens de commit não aparecem.
-- As métricas não são gravadas nem enviadas. Ficam salvas só as suas preferências de avisos e de exibição.
+- As métricas não são gravadas nem enviadas. Ficam salvas só as suas preferências: avisos, seções abertas e espaços, com o nome e as pastas de cada um.
 
 Esses registros são formatos internos e podem mudar numa atualização do Claude ou do Codex. Se isso acontecer, algumas informações podem sumir dos cartões.
 
@@ -115,6 +127,7 @@ Prepare o ambiente pelos [pré-requisitos do guia](INSTALACAO.md#pré-requisitos
 ```bash
 pnpm tauri dev       # abre com recarga automática
 pnpm check           # confere os tipos da interface
+pnpm test            # testa o filtro dos espaços
 ```
 
 Dentro de `src-tauri`:
