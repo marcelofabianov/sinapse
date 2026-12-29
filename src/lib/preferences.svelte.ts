@@ -7,6 +7,9 @@ const DEFAULTS = {
   finished: true,
   heat: true,
   sharedFolder: true,
+  pullChecks: true,
+  pullReview: true,
+  pullConflict: true,
   discreet: false,
   spaces: [] as Space[],
   /** Id of the space on screen. `null` shows everything. */
@@ -28,11 +31,14 @@ function load(): typeof DEFAULTS {
 
 export const preferences = $state(load());
 
-/** Notifications are sent by the backend, which needs to know the choices. */
+/** The backend sends the notifications and asks GitHub, so it needs the choices. */
 export async function savePreferences() {
   localStorage.setItem(KEY, JSON.stringify(preferences));
-  const { waiting, finished, heat, sharedFolder, discreet } = preferences;
-  await invoke('set_preferences', {
-    preferences: { waiting, finished, heat, sharedFolder, discreet },
+  const { spaces, space: _, open: __, ...notices } = $state.snapshot(preferences);
+  await invoke('set_preferences', { preferences: notices });
+  await invoke('set_github', {
+    bindings: spaces.flatMap(({ account, folders }) =>
+      account ? folders.map((folder) => ({ folder, account })) : [],
+    ),
   });
 }

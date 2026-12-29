@@ -5,6 +5,8 @@ export interface Space {
   id: string;
   name: string;
   folders: string[];
+  /** GitHub account in `gh`. Without one, GitHub is never contacted. */
+  account?: string | null;
 }
 
 const contains = ({ folders }: Space, directory: string) =>

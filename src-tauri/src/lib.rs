@@ -6,7 +6,7 @@ mod notices;
 pub mod sessions;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -15,11 +15,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use control::limits::Limits;
 use control::{ControlError, Target};
 use git::{GitReader, Project};
+use github::{Binding, Failure, Report, Request};
 use metrics::{Collector, ProcessSample, SAMPLE_INTERVAL, Snapshot};
-use notices::{FolderWatch, HeatWatch, Notice, Preferences, SessionWatch};
+use notices::{FolderWatch, HeatWatch, Notice, Preferences, PullWatch, SessionWatch};
 use sessions::{Session, SessionReader};
 use tauri::{State, ipc::Channel};
 
+const GITHUB_INTERVAL: Duration = Duration::from_secs(120);
 const GIT_INTERVAL: Duration = Duration::from_secs(5);
 /// How long a new session, or the end of the stream, may take to be noticed.
 const GIT_TICK: Duration = Duration::from_millis(500);
@@ -34,6 +36,11 @@ struct App {
     preferences: Arc<Mutex<Preferences>>,
     /// Last sessions read, for the Git reader, which has its own pace.
     sessions: Arc<Mutex<Vec<Session>>>,
+    /// Last projects read, for the GitHub reader.
+    projects: Arc<Mutex<Vec<Project>>>,
+    /// Accounts chosen in the window. Without any, GitHub is never contacted.
+    bindings: Arc<Mutex<Vec<Binding>>>,
+    refresh_github: Arc<AtomicBool>,
 }
 
 impl App {
@@ -74,6 +81,7 @@ fn stream_metrics(
     channel: Channel<Snapshot>,
     sessions: Channel<Vec<Session>>,
     projects: Channel<Vec<Project>>,
+    github: Channel<Report>,
 ) -> Result<(), String> {
     let mut collector = Collector::new().map_err(|error| error.to_string())?;
     let app = app.inner().clone();
@@ -87,6 +95,8 @@ fn stream_metrics(
 
     let git_app = app.clone();
     thread::spawn(move || stream_projects(&git_app, id, &projects));
+    let github_app = app.clone();
+    thread::spawn(move || stream_github(&github_app, id, &github));
 
     thread::spawn(move || {
         let mut heat = HeatWatch::default();
@@ -144,10 +154,8 @@ fn stream_projects(app: &App, id: u64, channel: &Channel<Vec<Project>>) {
             .as_ref()
             .is_some_and(|(at, known)| at.elapsed() < GIT_INTERVAL && *known == places);
         if !fresh {
-            let now = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |elapsed| elapsed.as_millis() as u64);
-            let projects = reader.read(&sessions, now);
+            let projects = reader.read(&sessions, now_ms());
+            lock(&app.projects).clone_from(&projects);
             let preferences = *lock(&app.preferences);
             watch
                 .observe(&projects, preferences)
@@ -160,6 +168,54 @@ fn stream_projects(app: &App, id: u64, channel: &Channel<Vec<Project>>) {
         }
         thread::sleep(GIT_TICK);
     }
+}
+
+/// Asks every two minutes, or right away when a project, branch or account
+/// changes, or when the user wants it.
+fn stream_github(app: &App, id: u64, channel: &Channel<Report>) {
+    let mut watch = PullWatch::default();
+    let mut last: Option<(Instant, Vec<Request>)> = None;
+    while app.stream.load(Ordering::SeqCst) == id {
+        let requests = github::requests(&lock(&app.projects), &lock(&app.bindings));
+        let asked = app.refresh_github.swap(false, Ordering::SeqCst);
+        let fresh = last
+            .as_ref()
+            .is_some_and(|(at, known)| at.elapsed() < GITHUB_INTERVAL && *known == requests);
+        if asked || !fresh {
+            let report = github::read(&requests, now_ms());
+            let preferences = *lock(&app.preferences);
+            watch
+                .observe(&report.projects, preferences)
+                .into_iter()
+                .for_each(Notice::show);
+            if channel.send(report).is_err() {
+                break;
+            }
+            last = Some((Instant::now(), requests));
+        }
+        thread::sleep(GIT_TICK);
+    }
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64)
+}
+
+#[tauri::command(async)]
+fn github_accounts() -> Result<Vec<String>, Failure> {
+    github::accounts()
+}
+
+#[tauri::command]
+fn set_github(app: State<'_, App>, bindings: Vec<Binding>) {
+    *lock(&app.bindings) = bindings;
+}
+
+#[tauri::command]
+fn refresh_github(app: State<'_, App>) {
+    app.refresh_github.store(true, Ordering::SeqCst);
 }
 
 #[tauri::command]
@@ -188,6 +244,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             stream_metrics,
             set_preferences,
+            github_accounts,
+            set_github,
+            refresh_github,
             limit_session,
             close_session
         ])

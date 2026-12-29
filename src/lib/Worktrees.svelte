@@ -1,17 +1,45 @@
 <script lang="ts">
+  import { invoke } from '@tauri-apps/api/core';
+  import GithubBlock from './GithubBlock.svelte';
   import Section, { type Fact } from './Section.svelte';
   import { duration, plural } from './format';
-  import { SERIOUS_ALERTS, STATES, alertText, folderName } from './labels';
+  import {
+    GITHUB_FAILURES, SERIOUS_ALERTS, STATES, alertText, folderName, needsWork,
+  } from './labels';
   import { preferences } from './preferences.svelte';
   import { live } from './store.svelte';
   import { AGENTS } from './theme';
-  import type { Worktree } from './types';
+  import type { Project, Worktree } from './types';
   import { view } from './view.svelte';
 
   const discreet = $derived(preferences.discreet);
+  const answer = (project: Project) =>
+    live.github.projects.find((other) => other.directory === project.directory);
+  const pullOf = (project: Project, worktree: Worktree) =>
+    answer(project)?.repository?.branches.find((pull) => pull.branch === worktree.branch);
+
+  const accounts = $derived(
+    live.github.accounts.filter(({ login }) => !view.space || view.space.account === login),
+  );
+  const reviews = $derived(accounts.reduce((sum, account) => sum + account.reviewRequests, 0));
+  const issues = $derived(accounts.reduce((sum, account) => sum + account.assignedIssues, 0));
+
+  // The button waits for the next answer, or gives up if it never comes.
+  let askedAt = $state(0);
+  const refreshing = $derived(live.github.checkedAt < askedAt && live.clock - askedAt < 30_000);
+  function refresh() {
+    askedAt = Date.now();
+    void invoke('refresh_github');
+  }
+
   const facts = $derived.by((): Fact[] => {
     const worktrees = view.projects.flatMap((project) => project.worktrees);
-    const alerted = worktrees.filter((worktree) => worktree.alerts.length > 0);
+    const alerted = view.projects.flatMap((project) =>
+      project.worktrees.filter((worktree) => {
+        const pull = pullOf(project, worktree);
+        return worktree.alerts.length > 0 || (pull && needsWork(pull));
+      }),
+    );
     const serious = alerted.some((tree) => tree.alerts.some((alert) => SERIOUS_ALERTS.includes(alert)));
     return [
       { text: plural(view.projects.length, 'projeto', 'projetos') },
@@ -20,6 +48,12 @@
         ? [{
             text: plural(alerted.length, 'pede atenção', 'pedem atenção'),
             alert: serious ? 'critical' : 'warning',
+          } as const]
+        : []),
+      ...(reviews > 0
+        ? [{
+            text: plural(reviews, 'PR espera a sua revisão', 'PRs esperam a sua revisão'),
+            alert: 'warning',
           } as const]
         : []),
     ];
@@ -44,18 +78,35 @@
 </script>
 
 {#if view.projects.length > 0}
-  <Section id="worktrees" title="Worktrees" {facts}>
+  <Section id="worktrees" title={accounts.length > 0 ? 'Worktrees e GitHub' : 'Worktrees'} {facts}>
+    {#if accounts.length > 0}
+      <div class="github">
+        <span>{plural(reviews, 'PR espera a sua revisão', 'PRs esperam a sua revisão')}</span>
+        <span>{plural(issues, 'issue atribuída a você', 'issues atribuídas a você')}</span>
+        {#each accounts.filter((account) => account.error) as account (account.login)}
+          <span><em>▲</em> {discreet ? '' : `${account.login}: `}{GITHUB_FAILURES[account.error!]}</span>
+        {/each}
+        <span>Consultado há {age(live.github.checkedAt)}</span>
+        <button type="button" disabled={refreshing} onclick={refresh}>
+          {refreshing ? 'Atualizando…' : 'Atualizar'}
+        </button>
+      </div>
+    {/if}
     <div class="projects">
       {#each view.projects as project, index (project.directory)}
+        {const github = $derived(answer(project))}
         <section class="card">
           <header>
             <h3 title={discreet ? undefined : project.directory}>
               {discreet ? `Projeto ${index + 1}` : project.name}
             </h3>
+          </header>
+          <h4>
+            Git
             {#if project.stashes > 0}
               <span>{plural(project.stashes, 'stash guardado', 'stashes guardados')}</span>
             {/if}
-          </header>
+          </h4>
           <table>
             <thead>
               <tr>
@@ -137,6 +188,9 @@
               {/each}
             </tbody>
           </table>
+          {#if github}
+            <GithubBlock {github} {project} {discreet} />
+          {/if}
         </section>
       {/each}
     </div>
@@ -144,6 +198,15 @@
 {/if}
 
 <style>
+  .github {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 16px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
   .projects {
     display: grid;
     /* Two columns at most, and one when each would be too narrow for the table. */
@@ -157,8 +220,14 @@
     gap: 16px;
     margin-bottom: 6px;
   }
-  header span {
+  h4 {
+    display: flex;
+    justify-content: space-between;
     font-size: 13px;
+    font-weight: 600;
+  }
+  h4 span {
+    font-weight: 400;
     color: var(--ink-2);
   }
   h3 {
