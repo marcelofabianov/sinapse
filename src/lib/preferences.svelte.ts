@@ -10,11 +10,12 @@ const DEFAULTS = {
   pullChecks: true,
   pullReview: true,
   pullConflict: true,
+  quota: true,
   discreet: false,
   spaces: [] as Space[],
   /** Id of the space on screen. `null` shows everything. */
   space: null as string | null,
-  open: { hardware: true, sessions: true, worktrees: false, timeline: false, mcp: false },
+  open: { quotas: true, hardware: true, sessions: true, worktrees: false, timeline: false, mcp: false },
 };
 
 export type SectionId = keyof typeof DEFAULTS.open;

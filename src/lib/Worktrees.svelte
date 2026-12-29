@@ -87,7 +87,7 @@
           <span><em>▲</em> {discreet ? '' : `${account.login}: `}{GITHUB_FAILURES[account.error!]}</span>
         {/each}
         <span>Consultado há {age(live.github.checkedAt)}</span>
-        <button type="button" disabled={refreshing} onclick={refresh}>
+        <button type="button" disabled={refreshing} onclick={refresh} aria-label="Atualizar o GitHub">
           {refreshing ? 'Atualizando…' : 'Atualizar'}
         </button>
       </div>

@@ -10,6 +10,7 @@ Painel em tempo real que mostra o que as IAs fazem com o hardware do seu computa
 
 ## O que mostra
 
+- **Limites das IAs:** quanto da cota do Claude (5 horas e semana) e do Codex você já usou, e quando ela reinicia. A barra fica amarelo a partir de 80% e vermelho a partir de 95%.
 - **Núcleo:** quanto da CPU cada IA usa agora. O brilho muda quando a CPU ou a GPU esquenta.
 - **Hardware:** CPU por núcleo, GPU, memória da GPU, RAM, disco e rede, com os últimos 60 segundos.
 - **Linha do tempo:** CPU total e a parte de cada IA nos últimos 3 minutos.
@@ -39,6 +40,33 @@ Um espaço mostra só as sessões, as worktrees e os servidores MCP das pastas q
 - Os avisos do GNOME valem para todos os espaços.
 - Gemini, OpenCode e Ollama só aparecem em **Todos**, porque o Sinapse não sabe em que pasta eles estão.
 
+## Limites do Claude e do Codex
+
+A seção **Limites das IAs** usa o que as ferramentas já deixam no seu computador. O botão **Atualizar** funciona de um jeito em cada uma:
+
+- **Codex:** consulta o próprio Codex, pela internet, sem abrir conversa nem gastar tokens. Sem clicar, o valor vem dos registros das sessões.
+- **Claude:** relê o último valor recebido, que muda quando o Claude responde em alguma sessão. O Claude Code não documenta como outro programa pode pedir esse número na hora.
+
+O Claude Code entrega os limites só à [barra de status](https://code.claude.com/docs/en/statusline), nos planos de assinatura. Se você usa o plugin `herdr-agent-usage`, não precisa fazer nada. Sem ele, salve os limites num arquivo:
+
+1. Instale o `jq` e crie `~/.claude/sinapse-limites.sh`:
+
+   ```bash
+   #!/bin/bash
+   pasta=~/.local/state/sinapse
+   mkdir -p "$pasta"
+   jq -c 'select(.rate_limits) | {rate_limits}' > "$pasta/.novo.$$"
+   if [ -s "$pasta/.novo.$$" ]; then mv "$pasta/.novo.$$" "$pasta/claude-limits.json"; else rm "$pasta/.novo.$$"; fi
+   ```
+
+2. Em `~/.claude/settings.json`, adicione:
+
+   ```json
+   "statusLine": { "type": "command", "command": "bash ~/.claude/sinapse-limites.sh" }
+   ```
+
+Se você já tem uma barra de status, não troque o comando dela: faça o seu script passar os mesmos dados para este.
+
 ## GitHub (opcional)
 
 O GitHub começa desligado. Para ligar, abra **Editar espaços**, clique em **Ligar ao GitHub…** e escolha uma das contas do seu [`gh`](https://cli.github.com). Cada espaço usa a conta dele, então os projetos do trabalho não são consultados com a conta pessoal.
@@ -54,7 +82,7 @@ O Sinapse consulta só os projetos com sessão aberta, a cada 2 minutos ou quand
 
 | Ação | O que faz |
 |---|---|
-| **Avisos do GNOME** | Avisa quando uma sessão espera por você há 5 segundos, quando termina uma tarefa de mais de 30 segundos, quando duas sessões trabalham na mesma pasta e quando a CPU ou a GPU fica acima de 90 °C por 10 segundos |
+| **Avisos do GNOME** | Avisa quando uma sessão espera por você há 5 segundos, quando termina uma tarefa de mais de 30 segundos, quando duas sessões trabalham na mesma pasta, quando um limite passa de 80% e de 95% e quando a CPU ou a GPU fica acima de 90 °C por 10 segundos |
 | **Modo econômico** | Faz a sessão e tudo o que ela abriu cederem a CPU quando outro programa precisa |
 | **Limites** | Define um teto de CPU e de memória para a sessão. Acima do teto de memória, ela fica lenta, mas não é encerrada |
 | **Encerrar** | Pede para a sessão sair, com confirmação e sem forçar |
@@ -91,7 +119,7 @@ O **[guia de instalação](INSTALACAO.md)** mostra também como gerar o pacote a
 
 ## Como funciona
 
-O Sinapse usa [Tauri 2](https://tauri.app): a coleta é em Rust, e a interface, em Svelte e TypeScript. Ele não usa root e só acessa a internet se você ligar o GitHub.
+O Sinapse usa [Tauri 2](https://tauri.app): a coleta é em Rust, e a interface, em Svelte e TypeScript. Ele não usa root. Só acessa a internet se você ligar o GitHub ou clicar em **Atualizar** nos limites.
 
 | Parte | De onde vem |
 |---|---|
@@ -102,6 +130,8 @@ O Sinapse usa [Tauri 2](https://tauri.app): a coleta é em Rust, e a interface, 
 | Sessões do Codex | `~/.codex/sessions` e `~/.codex/session_index.jsonl` |
 | Worktrees | Comando `git`, só com leitura |
 | GitHub | Comando `gh`, só com leitura |
+| Limites do Claude | Dados da barra de status do Claude Code |
+| Limites do Codex | `~/.codex/sessions` e, ao atualizar, o comando `codex app-server` |
 | Modo econômico e limites | systemd do seu usuário |
 
 ### Como a conta é feita
@@ -155,6 +185,7 @@ cargo clippy --all-targets -- -D warnings   # lint
 cargo run --example coleta                  # imprime as métricas em JSON
 cargo run --example sessoes                 # imprime as sessões abertas em JSON
 cargo run --example projetos                # imprime as worktrees em JSON
+cargo run --example limites                 # imprime os limites do Claude e do Codex
 cargo run --example github -- <conta>       # consulta o GitHub e imprime em JSON
 ```
 
@@ -167,6 +198,7 @@ Os testes com o systemd usam processos criados por eles e não tocam nas suas se
 | `src-tauri/src/sessions/` | Sessões, subagentes, skills e MCP |
 | `src-tauri/src/git/` | Worktrees e trabalho pendente |
 | `src-tauri/src/github/` | PRs, issues e CI, pelo `gh` |
+| `src-tauri/src/quotas/` | Limites do Claude e do Codex |
 | `src-tauri/src/control/` | Limites e encerramento |
 | `src-tauri/src/notices.rs` | Avisos do GNOME |
 

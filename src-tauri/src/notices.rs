@@ -11,6 +11,7 @@ use serde::Deserialize;
 use crate::git::{Alert, Project};
 use crate::github::{Checks, ProjectReport, PullRequest, Review};
 use crate::metrics::{AgentKind, Snapshot};
+use crate::quotas::{Quota, Window};
 use crate::sessions::{Session, SessionState};
 
 /// Answering right away should not leave a notification behind.
@@ -21,6 +22,8 @@ const LONG_TASK: Duration = Duration::from_secs(30);
 const HOT_DELAY: Duration = Duration::from_secs(10);
 const HOT_CELSIUS: f32 = 90.0;
 const COOL_CELSIUS: f32 = 85.0;
+const QUOTA_STEPS: [f32; 2] = [80.0, 95.0];
+const QUOTA_NEW_WINDOW_MS: u64 = 60_000;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,6 +35,7 @@ pub struct Preferences {
     pull_checks: bool,
     pull_review: bool,
     pull_conflict: bool,
+    quota: bool,
     /// Hides titles and folders, as in the window.
     discreet: bool,
 }
@@ -254,6 +258,64 @@ fn pull_notice(title: &str, project: &ProjectReport, pull: &PullRequest, discree
     }
 }
 
+/// Highest step announced in each window, and when that window ends.
+#[derive(Default)]
+pub struct QuotaWatch(HashMap<(AgentKind, u32), (u64, usize)>);
+
+impl QuotaWatch {
+    /// `now` is in milliseconds since the Unix epoch.
+    pub fn observe(&mut self, quotas: &[Quota], preferences: Preferences, now: u64) -> Vec<Notice> {
+        let mut notices = Vec::new();
+        for quota in quotas {
+            for window in &quota.windows {
+                let step = QUOTA_STEPS
+                    .iter()
+                    .filter(|step| window.used_percent >= **step)
+                    .count();
+                let known = self.0.entry((quota.kind, window.minutes));
+                // What was already high when Sinapse opened is not news.
+                let (ends, announced) = known.or_insert((window.resets_at, step));
+                if window.resets_at.abs_diff(*ends) > QUOTA_NEW_WINDOW_MS {
+                    *announced = 0;
+                }
+                *ends = window.resets_at;
+                if step > *announced && preferences.quota {
+                    notices.push(quota_notice(quota.kind, window, QUOTA_STEPS[step - 1], now));
+                }
+                *announced = step.max(*announced);
+            }
+        }
+        notices
+    }
+}
+
+fn quota_notice(kind: AgentKind, window: &Window, step: f32, now: u64) -> Notice {
+    Notice {
+        title: format!("Limite do {} acima de {step}%", tool_name(kind)),
+        body: format!(
+            "{}: {:.0}% usado. Reinicia em {}.",
+            window_name(window.minutes),
+            window.used_percent,
+            remaining(window.resets_at.saturating_sub(now) / 60_000)
+        ),
+    }
+}
+
+fn window_name(minutes: u32) -> String {
+    match minutes {
+        10_080 => "Semana".to_owned(),
+        _ => format!("{} horas", minutes / 60),
+    }
+}
+
+fn remaining(minutes: u64) -> String {
+    match (minutes / 1_440, minutes / 60 % 24, minutes % 60) {
+        (0, 0, minutes) => format!("{minutes} min"),
+        (0, hours, minutes) => format!("{hours} h {minutes} min"),
+        (days, hours, _) => format!("{days} d {hours} h"),
+    }
+}
+
 #[derive(Default)]
 struct Heat {
     hot_since: Option<Instant>,
@@ -319,6 +381,7 @@ mod tests {
         pull_checks: true,
         pull_review: true,
         pull_conflict: true,
+        quota: true,
         discreet: false,
     };
 
@@ -545,6 +608,52 @@ mod tests {
             ..ALL
         };
         assert!(!body(discreet).contains("loja"));
+    }
+
+    const HOUR: u64 = 60 * 60 * 1_000;
+
+    fn quota(used_percent: f32, resets_at: u64) -> Quota {
+        Quota {
+            kind: AgentKind::Claude,
+            windows: vec![Window {
+                minutes: 300,
+                used_percent,
+                resets_at,
+            }],
+            observed_at: Some(0),
+        }
+    }
+
+    #[test]
+    fn announces_each_quota_step_once_per_window() {
+        let mut watch = QuotaWatch::default();
+        let mut titles = |used, resets_at| -> Vec<String> {
+            let notices = watch.observe(&[quota(used, resets_at)], ALL, 0);
+            notices.into_iter().map(|notice| notice.title).collect()
+        };
+        assert_eq!(titles(50.0, HOUR), NOTHING);
+        assert_eq!(titles(81.0, HOUR), ["Limite do Claude acima de 80%"]);
+        assert_eq!(titles(85.0, HOUR), NOTHING);
+        assert_eq!(titles(96.0, HOUR), ["Limite do Claude acima de 95%"]);
+        assert_eq!(titles(2.0, 6 * HOUR), NOTHING);
+        assert_eq!(titles(80.0, 6 * HOUR), ["Limite do Claude acima de 80%"]);
+    }
+
+    #[test]
+    fn quota_notice_says_when_it_resets_and_respects_preferences() {
+        let news = |preferences| {
+            let mut watch = QuotaWatch::default();
+            watch.observe(&[quota(10.0, 2 * HOUR)], preferences, 0);
+            watch.observe(&[quota(82.4, 2 * HOUR)], preferences, HOUR / 2)
+        };
+        assert_eq!(
+            news(ALL)[0].body,
+            "5 horas: 82% usado. Reinicia em 1 h 30 min."
+        );
+        assert_eq!(news(Preferences::default()), []);
+        // Already high when Sinapse opened: the card shows it, without a notice.
+        let first = QuotaWatch::default().observe(&[quota(99.0, HOUR)], ALL, 0);
+        assert_eq!(first, []);
     }
 
     #[test]

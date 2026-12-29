@@ -1,6 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { savePreferences } from './preferences.svelte';
-import type { AgentKind, GithubReport, Project, Session, Snapshot } from './types';
+import type { AgentKind, GithubReport, Project, Quota, Session, Snapshot } from './types';
 
 const HARDWARE_WINDOW_MS = 65_000;
 const TIMELINE_WINDOW_MS = 190_000;
@@ -33,6 +33,7 @@ class Live {
   sessions = $state.raw<Session[]>([]);
   projects = $state.raw<Project[]>([]);
   github = $state.raw<GithubReport>({ checkedAt: 0, accounts: [], projects: [] });
+  quotas = $state.raw<Quota[]>([]);
   /** Wall clock, refreshed every second for the "há 5 min" labels. */
   clock = $state(Date.now());
   stale = $state(false);
@@ -97,7 +98,11 @@ export function connect(): () => void {
   github.onmessage = (report) => {
     live.github = report;
   };
-  invoke('stream_metrics', { channel, sessions, projects, github }).catch((cause: unknown) => {
+  const quotas = new Channel<Quota[]>();
+  quotas.onmessage = (limits) => {
+    live.quotas = limits;
+  };
+  invoke('stream_metrics', { channel, sessions, projects, github, quotas }).catch((cause: unknown) => {
     live.error = String(cause);
   });
   savePreferences().catch((cause: unknown) => {

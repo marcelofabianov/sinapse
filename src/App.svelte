@@ -4,6 +4,7 @@
   import HardwareCard from './lib/HardwareCard.svelte';
   import McpPanel from './lib/McpPanel.svelte';
   import Sessions from './lib/Sessions.svelte';
+  import Quotas from './lib/Quotas.svelte';
   import Section, { type Fact } from './lib/Section.svelte';
   import Sparkline from './lib/Sparkline.svelte';
   import Timeline from './lib/Timeline.svelte';
@@ -49,6 +50,7 @@
   {#if live.error}
     <p class="card">Não foi possível iniciar a coleta: {live.error}</p>
   {:else if now}
+    <Quotas />
     <Section id="hardware" title="Hardware" {facts}>
       <div class="overview">
         <Core />
@@ -117,9 +119,9 @@
         </div>
       </div>
     </Section>
+    <Timeline />
     <Sessions />
     <Worktrees />
-    <Timeline />
     <McpPanel />
   {:else}
     <p class="status">Lendo os sensores…</p>
