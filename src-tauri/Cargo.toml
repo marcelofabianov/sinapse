@@ -1,6 +1,6 @@
 [package]
 name = "sinapse"
-version = "0.1.0"
+version = "0.2.0"
 description = "Painel em tempo real do impacto das IAs no hardware"
 edition = "2024"
 publish = false
