@@ -11,6 +11,8 @@ As mudanças do Sinapse, da mais nova para a mais antiga. As versões seguem o [
 - **Aviso do GNOME** quando duas sessões trabalham na mesma pasta, com opção de desligar.
 - **Cartão da sessão:** mostra de qual projeto é a worktree.
 - **Espaços:** mostram só as sessões, as worktrees e os servidores MCP das pastas que você escolher.
+- **GitHub por espaço, desligado por padrão:** PRs, issues, CI, revisões e alertas de segurança dos projetos abertos, com a conta do `gh` que você escolher.
+- **Avisos do GNOME sobre PRs:** CI que falhou, aprovação, mudanças pedidas e conflito.
 
 ### Mudou
 
