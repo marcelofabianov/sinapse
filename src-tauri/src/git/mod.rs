@@ -112,6 +112,15 @@ pub struct GitReader {
     last_used: HashMap<PathBuf, u64>,
 }
 
+/// Git before 2.36, as in Ubuntu 22.04, has no `-z` here and ends each field
+/// with a line break.
+fn list_worktrees(directory: &Path) -> Option<String> {
+    git(directory, &["worktree", "list", "--porcelain", "-z"]).or_else(|| {
+        let lines = git(directory, &["worktree", "list", "--porcelain"])?;
+        Some(lines.replace('\n', "\0"))
+    })
+}
+
 impl GitReader {
     /// `now` is in milliseconds since the Unix epoch.
     pub fn read(&mut self, sessions: &[Session], now: u64) -> Vec<Project> {
@@ -123,8 +132,7 @@ impl GitReader {
                 continue;
             };
             if places.iter().all(|(known, _)| *known != directory) {
-                let list = git(&directory, &["worktree", "list", "--porcelain", "-z"]);
-                let list = parse_worktrees(&list.unwrap_or_default());
+                let list = parse_worktrees(&list_worktrees(&directory).unwrap_or_default());
                 if let Some(first) = list.first() {
                     entries.entry(first.directory.clone()).or_insert(list);
                 }
@@ -153,7 +161,8 @@ impl GitReader {
         let base = find_base(&directory);
         let has_remote = git(&directory, &["for-each-ref", "--count=1", "refs/remotes"])
             .is_some_and(|text| !text.is_empty());
-        let mut stashes = 0;
+        let count_stashes = ["rev-list", "--walk-reflogs", "--count", "refs/stash", "--"];
+        let stashes = number(git(&directory, &count_stashes)).unwrap_or_default();
         let worktrees = entries
             .iter()
             .map(|entry| {
@@ -165,8 +174,7 @@ impl GitReader {
                 if !here.is_empty() {
                     self.last_used.insert(entry.directory.clone(), now);
                 }
-                let (mut worktree, found) = read_worktree(entry, base.as_deref(), has_remote);
-                stashes = stashes.max(found);
+                let mut worktree = read_worktree(entry, base.as_deref(), has_remote);
                 worktree.sessions = here.iter().map(|session| session.id.clone()).collect();
                 worktree.alerts = self.alerts(entry, &worktree, &here, now);
                 worktree
@@ -241,8 +249,8 @@ fn find_base(directory: &Path) -> Option<String> {
         .map(|name| (*name).to_owned())
 }
 
-/// Returns the worktree, still without sessions and alerts, and the stashes.
-fn read_worktree(entry: &Entry, base: Option<&str>, has_remote: bool) -> (Worktree, u32) {
+/// Returns the worktree, still without sessions and alerts.
+fn read_worktree(entry: &Entry, base: Option<&str>, has_remote: bool) -> Worktree {
     let directory = &entry.directory;
     let mut worktree = Worktree {
         directory: directory.clone(),
@@ -255,13 +263,12 @@ fn read_worktree(entry: &Entry, base: Option<&str>, has_remote: bool) -> (Worktr
             "status",
             "--porcelain=v2",
             "--branch",
-            "--show-stash",
             "--untracked-files=all",
             "--ignore-submodules=dirty",
         ],
     );
     let Some(status) = status.as_deref().map(parse_status) else {
-        return (worktree, 0);
+        return worktree;
     };
     let lines = git(
         directory,
@@ -302,7 +309,7 @@ fn read_worktree(entry: &Entry, base: Option<&str>, has_remote: bool) -> (Worktr
     }
     let seconds: Option<u64> = number(git(directory, &["log", "-1", "--format=%ct"]));
     worktree.last_commit_at = seconds.map(|seconds| seconds * 1_000);
-    (worktree, status.stashes)
+    worktree
 }
 
 fn number<T: std::str::FromStr>(text: Option<String>) -> Option<T> {

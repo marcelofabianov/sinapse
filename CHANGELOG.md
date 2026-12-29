@@ -4,6 +4,8 @@ As mudanças do Sinapse, da mais nova para a mais antiga. As versões seguem o [
 
 ## [Não lançado]
 
+## [0.2.0] - 2026-12-29
+
 ### Novo
 
 - **Seção Worktrees:** branch, sessão em uso, linhas, arquivos, conflitos e commits sem push de cada pasta de trabalho dos projetos com sessão aberta.
@@ -36,5 +38,6 @@ As mudanças do Sinapse, da mais nova para a mais antiga. As versões seguem o [
 - **Ocultar títulos e pastas:** para quando você compartilhar a tela.
 - **Pacotes:** `.rpm` para Fedora e `.deb` para Ubuntu.
 
-[Não lançado]: https://github.com/marcelofabianov/sinapse/compare/v0.1.0...develop
+[Não lançado]: https://github.com/marcelofabianov/sinapse/compare/v0.2.0...develop
+[0.2.0]: https://github.com/marcelofabianov/sinapse/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/marcelofabianov/sinapse/releases/tag/v0.1.0

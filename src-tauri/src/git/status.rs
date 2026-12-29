@@ -7,11 +7,10 @@ use super::Changes;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Status {
     pub branch: Option<String>,
-    pub stashes: u32,
     pub changes: Changes,
 }
 
-/// `git status --porcelain=v2 --branch --show-stash`.
+/// `git status --porcelain=v2 --branch`.
 pub fn parse_status(text: &str) -> Status {
     let mut status = Status::default();
     for line in text.lines() {
@@ -36,12 +35,10 @@ pub fn parse_status(text: &str) -> Status {
 }
 
 fn header(status: &mut Status, text: &str) {
-    match text.split_once(' ') {
-        Some(("branch.head", name)) if name != "(detached)" => {
-            status.branch = Some(name.to_owned());
-        }
-        Some(("stash", count)) => status.stashes = count.parse().unwrap_or_default(),
-        _ => {}
+    if let Some(("branch.head", name)) = text.split_once(' ')
+        && name != "(detached)"
+    {
+        status.branch = Some(name.to_owned());
     }
 }
 
