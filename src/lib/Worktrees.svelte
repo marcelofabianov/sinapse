@@ -1,20 +1,28 @@
 <script lang="ts">
+  import Section, { type Fact } from './Section.svelte';
   import { duration, plural } from './format';
   import { SERIOUS_ALERTS, STATES, alertText, folderName } from './labels';
   import { preferences } from './preferences.svelte';
   import { live } from './store.svelte';
   import { AGENTS } from './theme';
   import type { Worktree } from './types';
+  import { view } from './view.svelte';
 
   const discreet = $derived(preferences.discreet);
-  const summary = $derived.by(() => {
-    const worktrees = live.projects.flatMap((project) => project.worktrees);
-    const alerts = worktrees.filter((worktree) => worktree.alerts.length > 0).length;
+  const facts = $derived.by((): Fact[] => {
+    const worktrees = view.projects.flatMap((project) => project.worktrees);
+    const alerted = worktrees.filter((worktree) => worktree.alerts.length > 0);
+    const serious = alerted.some((tree) => tree.alerts.some((alert) => SERIOUS_ALERTS.includes(alert)));
     return [
-      plural(live.projects.length, 'projeto', 'projetos'),
-      plural(worktrees.length, 'pasta de trabalho', 'pastas de trabalho'),
-      alerts > 0 ? `${alerts} ${alerts === 1 ? 'pede' : 'pedem'} atenção` : '',
-    ].filter(Boolean);
+      { text: plural(view.projects.length, 'projeto', 'projetos') },
+      { text: plural(worktrees.length, 'pasta de trabalho', 'pastas de trabalho') },
+      ...(alerted.length > 0
+        ? [{
+            text: plural(alerted.length, 'pede atenção', 'pedem atenção'),
+            alert: serious ? 'critical' : 'warning',
+          } as const]
+        : []),
+    ];
   });
 
   const users = (worktree: Worktree) =>
@@ -35,126 +43,107 @@
     Object.values(changes).every((count) => count === 0);
 </script>
 
-{#if live.projects.length > 0}
-  <div class="bar">
-    <h2>Worktrees</h2>
-    <p>{summary.join(' · ')}</p>
-  </div>
-
-  <div class="projects">
-    {#each live.projects as project, index (project.directory)}
-      <section class="card">
-        <header>
-          <h3 title={discreet ? undefined : project.directory}>
-            {discreet ? `Projeto ${index + 1}` : project.name}
-          </h3>
-          {#if project.stashes > 0}
-            <span>{plural(project.stashes, 'stash guardado', 'stashes guardados')}</span>
-          {/if}
-        </header>
-        <table>
-          <thead>
-            <tr>
-              <th>Pasta</th>
-              <th>Em uso por</th>
-              <th>Sem commit</th>
-              <th>Commits</th>
-              <th>Último commit</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each project.worktrees as worktree, position (worktree.directory)}
-              <tr class={{ alerted: worktree.alerts.length > 0 }}>
-                <td>
-                  {#if discreet}
-                    <strong>Pasta {position + 1}</strong>
-                  {:else}
-                    <strong title={worktree.directory}>
-                      {worktree.branch ?? (worktree.alerts.includes('missing') ? folderName(worktree.directory) : 'Sem branch')}
-                    </strong>
-                  {/if}
-                  <small>
-                    {worktree.isMain ? 'Pasta principal' : 'Worktree'}{discreet || worktree.isMain
-                      ? ''
-                      : ` · ${folderName(worktree.directory)}`}
-                  </small>
-                </td>
-                <td>
-                  {#each users(worktree) as session (session.id)}
-                    <span class="user">
-                      <i style:background={AGENTS[session.kind].color}></i>
-                      {AGENTS[session.kind].name}
-                      <small>{STATES[session.state].label.toLowerCase()}</small>
-                    </span>
-                  {:else}
-                    <small>Sem sessão</small>
-                  {/each}
-                </td>
-                <td>
-                  {#if !worktree.changes}
-                    <small>Sem leitura</small>
-                  {:else if isClean(worktree.changes)}
-                    <small>Nada pendente</small>
-                  {:else}
-                    <span class="lines">
-                      +{worktree.changes.addedLines.toLocaleString('pt-BR')}
-                      −{worktree.changes.removedLines.toLocaleString('pt-BR')}
-                    </span>
-                    <small>{files(worktree.changes)}</small>
-                    {#if worktree.changes.conflicts > 0}
-                      <small class="conflict">
-                        <em>▲</em> {worktree.changes.conflicts} em conflito
+{#if view.projects.length > 0}
+  <Section id="worktrees" title="Worktrees" {facts}>
+    <div class="projects">
+      {#each view.projects as project, index (project.directory)}
+        <section class="card">
+          <header>
+            <h3 title={discreet ? undefined : project.directory}>
+              {discreet ? `Projeto ${index + 1}` : project.name}
+            </h3>
+            {#if project.stashes > 0}
+              <span>{plural(project.stashes, 'stash guardado', 'stashes guardados')}</span>
+            {/if}
+          </header>
+          <table>
+            <thead>
+              <tr>
+                <th>Pasta</th>
+                <th>Em uso por</th>
+                <th>Sem commit</th>
+                <th>Commits</th>
+                <th>Último commit</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each project.worktrees as worktree, position (worktree.directory)}
+                <tr class={{ alerted: worktree.alerts.length > 0 }}>
+                  <td>
+                    {#if discreet}
+                      <strong>Pasta {position + 1}</strong>
+                    {:else}
+                      <strong title={worktree.directory}>
+                        {worktree.branch ?? (worktree.alerts.includes('missing') ? folderName(worktree.directory) : 'Sem branch')}
+                      </strong>
+                    {/if}
+                    <small>
+                      {worktree.isMain ? 'Pasta principal' : 'Worktree'}{discreet || worktree.isMain
+                        ? ''
+                        : ` · ${folderName(worktree.directory)}`}
+                    </small>
+                  </td>
+                  <td>
+                    {#each users(worktree) as session (session.id)}
+                      <span class="user">
+                        <i style:background={AGENTS[session.kind].color}></i>
+                        {AGENTS[session.kind].name}
+                        <small>{STATES[session.state].label.toLowerCase()}</small>
+                      </span>
+                    {:else}
+                      <small>Sem sessão</small>
+                    {/each}
+                  </td>
+                  <td>
+                    {#if !worktree.changes}
+                      <small>Sem leitura</small>
+                    {:else if isClean(worktree.changes)}
+                      <small>Nada pendente</small>
+                    {:else}
+                      <span class="lines">
+                        +{worktree.changes.addedLines.toLocaleString('pt-BR')}
+                        −{worktree.changes.removedLines.toLocaleString('pt-BR')}
+                      </span>
+                      <small>{files(worktree.changes)}</small>
+                      {#if worktree.changes.conflicts > 0}
+                        <small class="conflict">
+                          <em>▲</em> {worktree.changes.conflicts} em conflito
+                        </small>
+                      {/if}
+                    {/if}
+                  </td>
+                  <td>
+                    {#if worktree.unpushed !== null}
+                      <span>{worktree.unpushed > 0 ? `${worktree.unpushed} sem push` : 'Tudo enviado'}</span>
+                    {/if}
+                    {#if project.base && worktree.ahead !== null && worktree.behind !== null}
+                      <small>
+                        {worktree.ahead} à frente e {worktree.behind} atrás{discreet
+                          ? ''
+                          : ` de ${project.base}`}
                       </small>
                     {/if}
-                  {/if}
-                </td>
-                <td>
-                  {#if worktree.unpushed !== null}
-                    <span>{worktree.unpushed > 0 ? `${worktree.unpushed} sem push` : 'Tudo enviado'}</span>
-                  {/if}
-                  {#if project.base && worktree.ahead !== null && worktree.behind !== null}
-                    <small>
-                      {worktree.ahead} à frente e {worktree.behind} atrás{discreet
-                        ? ''
-                        : ` de ${project.base}`}
-                    </small>
-                  {/if}
-                </td>
-                <td>{worktree.lastCommitAt ? `há ${age(worktree.lastCommitAt)}` : '—'}</td>
-              </tr>
-              {#each worktree.alerts as alert (alert)}
-                <tr class="alert">
-                  <td colspan="5">
-                    <em class={{ serious: SERIOUS_ALERTS.includes(alert) }}>▲</em>
-                    {alertText(alert, worktree)}
                   </td>
+                  <td>{worktree.lastCommitAt ? `há ${age(worktree.lastCommitAt)}` : '—'}</td>
                 </tr>
+                {#each worktree.alerts as alert (alert)}
+                  <tr class="alert">
+                    <td colspan="5">
+                      <em class={{ serious: SERIOUS_ALERTS.includes(alert) }}>▲</em>
+                      {alertText(alert, worktree)}
+                    </td>
+                  </tr>
+                {/each}
               {/each}
-            {/each}
-          </tbody>
-        </table>
-      </section>
-    {/each}
-  </div>
+            </tbody>
+          </table>
+        </section>
+      {/each}
+    </div>
+  </Section>
 {/if}
 
 <style>
-  .bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 16px;
-    margin-top: 8px;
-  }
-  h2 {
-    font-size: 17px;
-    font-weight: 600;
-  }
-  .bar p,
-  header span {
-    font-size: 13px;
-    color: var(--ink-2);
-  }
   .projects {
     display: grid;
     /* Two columns at most, and one when each would be too narrow for the table. */
@@ -167,6 +156,10 @@
     justify-content: space-between;
     gap: 16px;
     margin-bottom: 6px;
+  }
+  header span {
+    font-size: 13px;
+    color: var(--ink-2);
   }
   h3 {
     font-size: 15px;

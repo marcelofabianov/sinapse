@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Section from './Section.svelte';
   import { animate } from './canvas';
   import { percent } from './format';
   import { timeline, type TimelinePoint } from './store.svelte';
@@ -115,56 +116,49 @@
   }
 </script>
 
-<section class="card">
-  <header>
-    <h2>Quem está usando a CPU</h2>
+<Section
+  id="timeline"
+  title="Quem está usando a CPU"
+  facts={[{ text: 'Últimos 3 minutos' }, { text: 'Máquina inteira' }]}
+>
+  <section class="card">
     <ul>
       <li><i class="line"></i>CPU total</li>
-      {#each AGENT_KINDS as kind (kind)}
-        <li><i style:background={AGENTS[kind].color}></i>{AGENTS[kind].name}</li>
-      {/each}
-    </ul>
-  </header>
-  <div
-    class="plot"
-    role="img"
-    aria-label="Uso da CPU nos últimos 3 minutos, por IA"
-    bind:clientWidth={boxWidth}
-    onpointermove={(event) => (pointer = event.offsetX)}
-    onpointerleave={() => (pointer = null)}
-  >
-    <canvas {@attach animate(draw)}></canvas>
-    {#if hovered}
-      <div class={['tip', { flip: hovered.x > boxWidth - 190 }]} style:left="{hovered.x}px">
-        <span>há {hovered.ago} s</span>
-        <b><i class="line"></i>CPU total <em>{percent(hovered.point.total)}</em></b>
-        {#each AGENT_KINDS.filter((kind) => hovered!.point.agents[kind] > 0) as kind (kind)}
-          <b>
-            <i style:background={AGENTS[kind].color}></i>{AGENTS[kind].name}
-            <em>{percent(hovered.point.agents[kind])}</em>
-          </b>
+        {#each AGENT_KINDS as kind (kind)}
+          <li><i style:background={AGENTS[kind].color}></i>{AGENTS[kind].name}</li>
         {/each}
-      </div>
-    {/if}
-  </div>
-</section>
+    </ul>
+    <div
+      class="plot"
+      role="img"
+      aria-label="Uso da CPU nos últimos 3 minutos, por IA"
+      bind:clientWidth={boxWidth}
+      onpointermove={(event) => (pointer = event.offsetX)}
+      onpointerleave={() => (pointer = null)}
+    >
+      <canvas {@attach animate(draw)}></canvas>
+      {#if hovered}
+        <div class={['tip', { flip: hovered.x > boxWidth - 190 }]} style:left="{hovered.x}px">
+          <span>há {hovered.ago} s</span>
+          <b><i class="line"></i>CPU total <em>{percent(hovered.point.total)}</em></b>
+          {#each AGENT_KINDS.filter((kind) => hovered!.point.agents[kind] > 0) as kind (kind)}
+            <b>
+              <i style:background={AGENTS[kind].color}></i>{AGENTS[kind].name}
+              <em>{percent(hovered.point.agents[kind])}</em>
+            </b>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  </section>
+</Section>
 
 <style>
-  header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 8px 24px;
-    margin-bottom: 12px;
-  }
-  h2 {
-    font-size: 15px;
-    font-weight: 600;
-  }
   ul {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 16px;
+    margin-bottom: 12px;
     padding: 0;
     list-style: none;
     font-size: 12px;

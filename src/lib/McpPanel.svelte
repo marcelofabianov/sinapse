@@ -1,8 +1,8 @@
 <script lang="ts">
+  import Section, { type Fact } from './Section.svelte';
   import { MCP_STATES, serverName } from './labels';
-  import type { McpStatus, Session } from './types';
-
-  let { sessions }: { sessions: Session[] } = $props();
+  import type { McpStatus } from './types';
+  import { view } from './view.svelte';
 
   // Worst first: a server that failed in one session matters more than its successes.
   const SEVERITY: McpStatus[] = ['failed', 'connecting', 'closed', 'connected'];
@@ -14,7 +14,7 @@
   }
   const rows = $derived.by(() => {
     const byName: Record<string, Row> = {};
-    for (const server of sessions.flatMap((session) => session.mcp ?? [])) {
+    for (const server of view.sessions.flatMap((session) => session.mcp ?? [])) {
       const row = (byName[server.name] ??= {
         name: server.name,
         calls: 0,
@@ -28,41 +28,47 @@
       (a, b) => worst(a) - worst(b) || b.calls - a.calls || a.name.localeCompare(b.name),
     );
   });
+  const facts = $derived.by((): Fact[] => {
+    const failed = rows.filter((row) => row.statuses.failed > 0).length;
+    const connected = rows.filter((row) => row.statuses.connected > 0).length;
+    return [
+      { text: `${connected} de ${rows.length} conectados` },
+      ...(failed > 0
+        ? [{ text: `${failed} com falha`, alert: 'critical' } as const]
+        : []),
+    ];
+  });
 </script>
 
 {#if rows.length > 0}
-  <section class="card">
-    <h2>Servidores MCP do Claude</h2>
-    <table>
-      <thead>
-        <tr><th>Servidor</th><th>Estado nas sessões abertas</th><th>Chamadas</th></tr>
-      </thead>
-      <tbody>
-        {#each rows as row (row.name)}
-          <tr>
-            <td title={row.name}>{serverName(row.name)}</td>
-            <td>
-              {#each SEVERITY.filter((status) => row.statuses[status] > 0) as status (status)}
-                <span>
-                  <em style:color={MCP_STATES[status].color}>{MCP_STATES[status].icon}</em>
-                  {MCP_STATES[status].label} em {row.statuses[status]}
-                </span>
-              {/each}
-            </td>
-            <td>{row.calls}</td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </section>
+  <Section id="mcp" title="Servidores MCP do Claude" {facts}>
+    <section class="card">
+      <table>
+        <thead>
+          <tr><th>Servidor</th><th>Estado nas sessões abertas</th><th>Chamadas</th></tr>
+        </thead>
+        <tbody>
+          {#each rows as row (row.name)}
+            <tr>
+              <td title={row.name}>{serverName(row.name)}</td>
+              <td>
+                {#each SEVERITY.filter((status) => row.statuses[status] > 0) as status (status)}
+                  <span>
+                    <em style:color={MCP_STATES[status].color}>{MCP_STATES[status].icon}</em>
+                    {MCP_STATES[status].label} em {row.statuses[status]}
+                  </span>
+                {/each}
+              </td>
+              <td>{row.calls}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </section>
+  </Section>
 {/if}
 
 <style>
-  h2 {
-    font-size: 15px;
-    font-weight: 600;
-    margin-bottom: 8px;
-  }
   table {
     width: 100%;
     border-collapse: collapse;

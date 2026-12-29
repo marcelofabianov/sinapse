@@ -117,7 +117,7 @@
 {#if error}<p class="error" role="alert">▲ {error}</p>{/if}
 
 <dialog bind:this={dialog} aria-label="Encerrar sessão">
-  <h4>Encerrar a sessão do {name}{discreet ? '' : ` em ${folderName(session.directory)}`}?</h4>
+  <h3>Encerrar a sessão do {name}{discreet ? '' : ` em ${folderName(session.directory)}`}?</h3>
   {#each warnings as warning (warning)}<p>▲ {warning}</p>{/each}
   <p>A conversa continua salva, e você pode retomá-la depois pelo próprio {name}.</p>
   <div class="actions">
@@ -167,26 +167,5 @@
   .error {
     margin-top: 8px;
     font-size: 12px;
-  }
-  dialog {
-    margin: auto;
-    width: min(420px, 90vw);
-    padding: 20px;
-    color: var(--ink);
-    background: #1b2030;
-    border: 1px solid var(--hairline);
-    border-radius: 16px;
-  }
-  dialog::backdrop {
-    background: rgba(0, 0, 0, 0.6);
-  }
-  h4 {
-    font-size: 16px;
-    font-weight: 600;
-  }
-  dialog p {
-    margin-top: 10px;
-    font-size: 13px;
-    line-height: 1.5;
   }
 </style>
