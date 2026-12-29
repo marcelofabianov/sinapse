@@ -7,6 +7,7 @@ pub mod quotas;
 pub mod sessions;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -18,11 +19,13 @@ use control::{ControlError, Target};
 use git::{GitReader, Project};
 use github::{Binding, Failure, Report, Request};
 use metrics::{Collector, ProcessSample, SAMPLE_INTERVAL, Snapshot};
-use notices::{FolderWatch, HeatWatch, Notice, Preferences, PullWatch, SessionWatch};
+use notices::{FolderWatch, HeatWatch, Notice, Preferences, PullWatch, QuotaWatch, SessionWatch};
+use quotas::{Quota, QuotaReader};
 use sessions::{Session, SessionReader};
 use tauri::{State, ipc::Channel};
 
 const GITHUB_INTERVAL: Duration = Duration::from_secs(120);
+const QUOTA_INTERVAL: Duration = Duration::from_secs(5);
 const GIT_INTERVAL: Duration = Duration::from_secs(5);
 /// How long a new session, or the end of the stream, may take to be noticed.
 const GIT_TICK: Duration = Duration::from_millis(500);
@@ -42,6 +45,9 @@ struct App {
     /// Accounts chosen in the window. Without any, GitHub is never contacted.
     bindings: Arc<Mutex<Vec<Binding>>>,
     refresh_github: Arc<AtomicBool>,
+    /// Shared with the command that asks Codex for fresh limits.
+    quotas: Arc<Mutex<Option<QuotaReader>>>,
+    refresh_quotas: Arc<AtomicBool>,
 }
 
 impl App {
@@ -83,6 +89,7 @@ fn stream_metrics(
     sessions: Channel<Vec<Session>>,
     projects: Channel<Vec<Project>>,
     github: Channel<Report>,
+    quotas: Channel<Vec<Quota>>,
 ) -> Result<(), String> {
     let mut collector = Collector::new().map_err(|error| error.to_string())?;
     let app = app.inner().clone();
@@ -96,6 +103,8 @@ fn stream_metrics(
 
     let git_app = app.clone();
     thread::spawn(move || stream_projects(&git_app, id, &projects));
+    let quota_app = app.clone();
+    thread::spawn(move || stream_quotas(&quota_app, id, &quotas));
     let github_app = app.clone();
     thread::spawn(move || stream_github(&github_app, id, &github));
 
@@ -198,6 +207,49 @@ fn stream_github(app: &App, id: u64, channel: &Channel<Report>) {
     }
 }
 
+fn stream_quotas(app: &App, id: u64, channel: &Channel<Vec<Quota>>) {
+    let mut watch = QuotaWatch::default();
+    let mut last: Option<Instant> = None;
+    while app.stream.load(Ordering::SeqCst) == id {
+        let asked = app.refresh_quotas.swap(false, Ordering::SeqCst);
+        if asked || last.is_none_or(|at| at.elapsed() >= QUOTA_INTERVAL) {
+            let quotas = lock(&app.quotas)
+                .get_or_insert_with(|| QuotaReader::new(&home()))
+                .poll();
+            let preferences = *lock(&app.preferences);
+            watch
+                .observe(&quotas, preferences, now_ms())
+                .into_iter()
+                .for_each(Notice::show);
+            if channel.send(quotas).is_err() {
+                break;
+            }
+            last = Some(Instant::now());
+        }
+        thread::sleep(GIT_TICK);
+    }
+}
+
+fn home() -> PathBuf {
+    std::env::var_os("HOME").map_or_else(PathBuf::new, PathBuf::from)
+}
+
+/// Only Codex can be asked. Claude is read again from its last status line.
+#[tauri::command(async)]
+fn refresh_quotas(app: State<'_, App>) -> Result<(), String> {
+    let home = home();
+    let answer = home
+        .join(".codex")
+        .is_dir()
+        .then(|| quotas::refresh_codex(&home))
+        .transpose();
+    if let (Ok(Some(windows)), Some(reader)) = (&answer, lock(&app.quotas).as_mut()) {
+        reader.refreshed(windows.clone());
+    }
+    app.refresh_quotas.store(true, Ordering::SeqCst);
+    answer.map(|_| ())
+}
+
 fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -248,6 +300,7 @@ pub fn run() {
             github_accounts,
             set_github,
             refresh_github,
+            refresh_quotas,
             limit_session,
             close_session
         ])

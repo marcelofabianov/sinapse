@@ -78,6 +78,7 @@
     <label><input type="checkbox" bind:checked={preferences.finished} /> uma tarefa longa terminar</label>
     <label><input type="checkbox" bind:checked={preferences.heat} /> a CPU ou a GPU passar de 90 °C</label>
     <label><input type="checkbox" bind:checked={preferences.sharedFolder} /> duas sessões usarem a mesma pasta</label>
+    <label><input type="checkbox" bind:checked={preferences.quota} /> um limite de IA passar de 80% e de 95%</label>
     {#if preferences.spaces.some((space) => space.account)}
       <label><input type="checkbox" bind:checked={preferences.pullChecks} /> o CI de uma PR falhar</label>
       <label><input type="checkbox" bind:checked={preferences.pullReview} /> uma PR for aprovada ou pedirem mudanças</label>

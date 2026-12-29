@@ -146,3 +146,9 @@ export interface GithubReport {
   }[];
   projects: { directory: string; repository: Repository | null; error: GithubFailure | null }[];
 }
+
+export interface Quota {
+  kind: AgentKind;
+  windows: { minutes: number; usedPercent: number; resetsAt: number }[];
+  observedAt: number | null;
+}
