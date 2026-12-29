@@ -78,3 +78,22 @@ pub fn parse_worktrees(text: &str) -> Vec<Entry> {
         })
         .collect()
 }
+
+/// "owner/name" of a GitHub address. SSH settings with one account per host use
+/// names such as "github.com-work". Credentials in the address are dropped.
+pub fn github_repository(url: &str) -> Option<String> {
+    let url = url.trim();
+    let address = match url.split_once("://") {
+        Some((_, rest)) => rest.to_owned(),
+        None => url.replacen(':', "/", 1),
+    };
+    let (host, path) = address.split_once('/')?;
+    let host = host.rsplit('@').next()?;
+    if host != "github.com" && !host.starts_with("github.com-") {
+        return None;
+    }
+    let path = path.trim_end_matches('/');
+    let (owner, name) = path.strip_suffix(".git").unwrap_or(path).split_once('/')?;
+    (!owner.is_empty() && !name.is_empty() && !name.contains('/'))
+        .then(|| format!("{owner}/{name}"))
+}

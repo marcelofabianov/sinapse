@@ -322,6 +322,7 @@ mod tests {
         Project {
             name: "loja".into(),
             directory: "/p/loja".into(),
+            repository: None,
             base: None,
             stashes: 0,
             worktrees: vec![Worktree {

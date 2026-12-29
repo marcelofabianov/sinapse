@@ -14,7 +14,7 @@ use serde::Serialize;
 
 use crate::sessions::{Session, SessionState};
 use command::git;
-use status::{Entry, parse_lines, parse_status, parse_worktrees};
+use status::{Entry, github_repository, parse_lines, parse_status, parse_worktrees};
 
 /// Closing a session to open it again must not raise an alert.
 const RISK_AFTER_MS: u64 = 60 * 60 * 1_000;
@@ -43,6 +43,8 @@ const OPERATIONS: [(&str, Operation); 5] = [
 pub struct Project {
     pub name: String,
     pub directory: PathBuf,
+    /// "owner/name", when the remote is on GitHub.
+    pub repository: Option<String>,
     /// Branch the others are compared to, as of the last fetch.
     pub base: Option<String>,
     /// Git keeps one stash list for all the worktrees.
@@ -175,6 +177,8 @@ impl GitReader {
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default(),
+            repository: git(&directory, &["remote", "get-url", "origin"])
+                .and_then(|url| github_repository(&url)),
             directory,
             base,
             stashes,

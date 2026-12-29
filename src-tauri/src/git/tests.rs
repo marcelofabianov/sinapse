@@ -189,6 +189,30 @@ fn without_a_remote_there_is_nothing_to_push() {
 }
 
 #[test]
+fn recognizes_the_repository_on_github() {
+    let repository = Repository::new();
+    let read = |url: &str| {
+        repository.git(&["remote", "remove", "origin"]);
+        repository.git(&["remote", "add", "origin", url]);
+        repository
+            .read(&[session("s1", Idle, &repository.root)])
+            .repository
+    };
+    let expected = Some("org/loja".to_owned());
+    assert_eq!(read("git@github.com:org/loja.git"), expected);
+    assert_eq!(read("git@github.com-work:org/loja.git"), expected);
+    assert_eq!(read("https://github.com/org/loja"), expected);
+    assert_eq!(
+        read("https://user:secret@github.com/org/loja.git"),
+        expected
+    );
+    assert_eq!(read("ssh://git@github.com/org/loja.git"), expected);
+    assert_eq!(read("https://github.com.example.org/org/loja.git"), None);
+    assert_eq!(read("git@gitlab.com:org/loja.git"), None);
+    assert_eq!(read("/srv/github.com/loja.git"), None);
+}
+
+#[test]
 fn counts_the_stashes_of_the_project() {
     let repository = Repository::new();
     repository.write("a.txt", "changed\n");

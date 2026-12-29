@@ -1,5 +1,6 @@
 pub mod control;
 pub mod git;
+pub mod github;
 pub mod metrics;
 mod notices;
 pub mod sessions;
