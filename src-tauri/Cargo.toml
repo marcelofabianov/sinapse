@@ -1,6 +1,6 @@
 [package]
 name = "sinapse"
-version = "0.1.0"
+version = "0.2.0"
 description = "Painel em tempo real do impacto das IAs no hardware"
 edition = "2024"
 publish = false
@@ -17,6 +17,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
 tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
 
 [dev-dependencies]
 tempfile = "3"

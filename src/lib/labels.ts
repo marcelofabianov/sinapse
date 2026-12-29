@@ -1,4 +1,6 @@
-import type { McpStatus, Session, SessionState } from './types';
+import type {
+  Checks, GithubFailure, GitOperation, McpStatus, PullRequest, Review, Session, SessionState, Worktree, WorktreeAlert,
+} from './types';
 
 const ACTIONS: Record<string, string> = {
   Bash: 'Rodando um comando',
@@ -46,3 +48,52 @@ export function serverName(name: string): string {
 export const folderName = (path: string) => path.split('/').filter(Boolean).pop() ?? path;
 
 export const modelName = (model: string) => model.replace(/^claude-/, '');
+
+const OPERATIONS: Record<GitOperation, string> = {
+  merge: 'Merge',
+  rebase: 'Rebase',
+  cherryPick: 'Cherry-pick',
+  revert: 'Revert',
+};
+
+export function alertText(alert: WorktreeAlert, worktree: Worktree): string {
+  switch (alert) {
+    case 'sharedFolder':
+      return 'Duas ou mais sessões trabalham aqui ao mesmo tempo. Uma pode sobrescrever a outra.';
+    case 'conflict':
+      return worktree.operation
+        ? `${OPERATIONS[worktree.operation]} parado por conflito.`
+        : 'Há arquivos em conflito.';
+    case 'unfinished':
+      return `${worktree.operation ? OPERATIONS[worktree.operation] : 'Operação'} em andamento, ainda não concluído.`;
+    case 'atRisk':
+      return 'Trabalho sem commit ou sem push, sem sessão aberta há mais de 1 hora.';
+    case 'missing':
+      return 'A pasta não existe mais, mas o Git ainda a registra.';
+  }
+}
+
+export const SERIOUS_ALERTS: WorktreeAlert[] = ['sharedFolder', 'conflict'];
+
+export const GITHUB_FAILURES: Record<GithubFailure, string> = {
+  noGh: 'O gh não está instalado.',
+  loggedOut: 'A conta não está mais no gh. Entre de novo com gh auth login.',
+  noAccess: 'Esta conta não vê o repositório. Escolha outra em Editar espaços.',
+  offline: 'Sem conexão com o GitHub.',
+  failed: 'O GitHub não respondeu como esperado.',
+};
+
+export const CHECKS: Record<Checks, { label: string; color: string; icon: string }> = {
+  passed: { label: 'CI passou', color: 'var(--good)', icon: '●' },
+  failed: { label: 'CI falhou', color: 'var(--critical)', icon: '▲' },
+  running: { label: 'CI rodando', color: 'var(--ink-2)', icon: '○' },
+};
+
+export const REVIEWS: Record<Review, { label: string; color: string; icon: string }> = {
+  approved: { label: 'Aprovada', color: 'var(--good)', icon: '●' },
+  changesRequested: { label: 'Mudanças pedidas', color: 'var(--warning)', icon: '▲' },
+  required: { label: 'Esperando revisão', color: 'var(--ink-2)', icon: '○' },
+};
+
+export const needsWork = (pull: PullRequest) =>
+  pull.checks === 'failed' || pull.review === 'changesRequested' || pull.conflicting === true;

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "A janela só recebe as métricas; não acessa arquivos, shell nem rede",
+  "description": "A janela recebe as métricas e abre o seletor de pastas; não lê arquivos nem acessa shell ou rede",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "dialog:allow-open"]
 }

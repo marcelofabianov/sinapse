@@ -2,21 +2,34 @@
   import SessionControls from './SessionControls.svelte';
   import { bytes, compact, duration, percent, plural } from './format';
   import { STATES, action, folderName, modelName } from './labels';
+  import { live } from './store.svelte';
   import { AGENTS } from './theme';
   import type { Session } from './types';
 
   let { session, now, discreet }: { session: Session; now: number; discreet: boolean } = $props();
 
+  // In a linked worktree, the project says more than the folder name.
+  const worktreeOf = $derived(
+    live.projects.find((project) =>
+      project.worktrees.some((tree) => !tree.isMain && tree.sessions.includes(session.id)),
+    )?.name,
+  );
   const state = $derived(STATES[session.state]);
   const elapsed = $derived(
     session.stateSince ? duration(Math.max(0, Math.round((now - session.stateSince) / 1000))) : '',
   );
-  const context = $derived.by(() => {
-    if (session.contextTokens === null) return '—';
-    const tokens = compact(session.contextTokens);
-    if (!session.contextWindow) return tokens;
-    return `${tokens} (${percent(Math.round((session.contextTokens / session.contextWindow) * 100))})`;
-  });
+  const contextPercent = $derived(
+    session.contextTokens !== null && session.contextWindow
+      ? Math.min((session.contextTokens / session.contextWindow) * 100, 100)
+      : null,
+  );
+  // Limits stay visible with the details closed: they explain a slow session.
+  const active = $derived(
+    [
+      session.limits.economy ? 'econômico' : '',
+      session.limits.cpuPercent || session.limits.memoryBytes ? 'limitada' : '',
+    ].filter(Boolean),
+  );
   const connected = $derived(session.mcp?.filter((server) => server.status === 'connected').length);
   const subagents = $derived(
     session.subagentsActive > 0
@@ -39,34 +52,47 @@
   {:else}
     <p class="title" title={session.title}>{session.title ?? 'Sem título'}</p>
     <p class="place" title={session.directory}>
-      {folderName(session.directory)}{session.branch ? ` · ${session.branch}` : ''}
+      {worktreeOf ? `Worktree de ${worktreeOf}` : folderName(session.directory)}{session.branch
+        ? ` · ${session.branch}`
+        : ''}
     </p>
   {/if}
-  <p class="action">{action(session)}</p>
-
-  <dl>
-    <dt>Modelo</dt>
-    <dd>{session.model ? modelName(session.model) : '—'}{session.effort ? ` · ${session.effort}` : ''}</dd>
-    <dt>Contexto</dt><dd>{context}</dd>
-    <dt>Tokens gerados</dt><dd>{compact(session.outputTokens)}</dd>
-    <dt>Subagentes</dt><dd>{subagents}</dd>
-    <dt>Skills</dt><dd>{session.skills.length}</dd>
-    {#if session.mcp}
-      <dt>MCP conectados</dt><dd>{connected} de {session.mcp.length}</dd>
-    {/if}
-    {#if session.limitPercent !== null}
-      <dt>Limite da conta</dt><dd>{percent(Math.round(session.limitPercent))}</dd>
-    {/if}
-    <dt>CPU e memória</dt><dd>{percent(session.usage.cpu)} · {bytes(session.usage.memory)}</dd>
-  </dl>
-
-  {#if session.skills.length > 0}
-    <details>
-      <summary>{plural(session.skills.length, 'skill usada', 'skills usadas')}</summary>
-      <p class="skills">{session.skills.join(', ')}</p>
-    </details>
+  <p class="action">
+    {action(session)}{session.subagentsActive > 0
+      ? ` · ${plural(session.subagentsActive, 'subagente ativo', 'subagentes ativos')}`
+      : ''}
+  </p>
+  <p class="context">
+    <span>Contexto</span>
+    <span>
+      {session.contextTokens === null ? '—' : compact(session.contextTokens)}{contextPercent === null
+        ? ''
+        : ` (${percent(Math.round(contextPercent))})`}
+    </span>
+  </p>
+  {#if contextPercent !== null}
+    <div class="bar" aria-hidden="true"><b style:width="{contextPercent}%"></b></div>
   {/if}
-  <SessionControls {session} {discreet} />
+
+  <details>
+    <summary>{['Detalhes e controles', ...active].join(' · ')}</summary>
+    <dl>
+      <dt>Modelo</dt>
+      <dd>{session.model ? modelName(session.model) : '—'}{session.effort ? ` · ${session.effort}` : ''}</dd>
+      <dt>Tokens gerados</dt><dd>{compact(session.outputTokens)}</dd>
+      <dt>Subagentes</dt><dd>{subagents}</dd>
+      {#if session.mcp}
+        <dt>MCP conectados</dt><dd>{connected} de {session.mcp.length}</dd>
+      {/if}
+      {#if session.limitPercent !== null}
+        <dt>Limite da conta</dt><dd>{percent(Math.round(session.limitPercent))}</dd>
+      {/if}
+      <dt>CPU e memória</dt><dd>{percent(session.usage.cpu)} · {bytes(session.usage.memory)}</dd>
+      <dt>Skills</dt><dd>{session.skills.length}</dd>
+    </dl>
+    {#if session.skills.length > 0}<p class="skills">{session.skills.join(', ')}</p>{/if}
+    <SessionControls {session} {discreet} />
+  </details>
 </section>
 
 <style>
@@ -120,14 +146,32 @@
   }
   .action {
     font-size: 13px;
-    margin: 6px 0 10px;
+    margin: 6px 0;
+  }
+  .context {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .bar {
+    height: 4px;
+    overflow: hidden;
+    background: var(--track);
+    border-radius: 2px;
+  }
+  .bar b {
+    display: block;
+    height: 100%;
+    background: #338ced;
   }
   dl {
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 4px 12px;
     font-size: 13px;
-    margin-top: auto;
+    margin-top: 10px;
   }
   dd {
     text-align: right;
