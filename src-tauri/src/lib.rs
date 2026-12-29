@@ -1,4 +1,5 @@
 pub mod control;
+pub mod git;
 pub mod metrics;
 mod notices;
 pub mod sessions;
