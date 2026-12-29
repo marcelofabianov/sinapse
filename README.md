@@ -4,7 +4,7 @@
 
 Painel em tempo real que mostra o que as IAs fazem com o hardware do seu computador. Ele também avisa quando uma sessão precisa de você e permite limitar ou encerrar sessões do Claude e do Codex.
 
-<p align="center"><img src="_docs/imagens/painel.png" width="900" alt="Painel com o uso da CPU por IA, os cartões de hardware, a linha do tempo, as sessões abertas e os servidores MCP"></p>
+<p align="center"><img src="_docs/imagens/painel.png" width="900" alt="Painel com o uso da CPU por IA, os cartões de hardware, a linha do tempo, as sessões abertas, as worktrees e os servidores MCP"></p>
 
 <p align="center"><em>Os projetos e títulos da imagem são fictícios.</em></p>
 
@@ -14,16 +14,24 @@ Painel em tempo real que mostra o que as IAs fazem com o hardware do seu computa
 - **Hardware:** CPU por núcleo, GPU, memória da GPU, RAM, disco e rede, com os últimos 60 segundos.
 - **Linha do tempo:** CPU total e a parte de cada IA nos últimos 3 minutos.
 - **Sessões do Claude e do Codex:** tarefa, pasta, branch, ação atual, modelo, esforço, contexto, tokens, subagentes, skills, CPU e memória.
+- **Worktrees:** as pastas de trabalho dos projetos com sessão aberta. Mostra a branch, quem está usando, linhas adicionadas e removidas, arquivos novos, modificados e em conflito, commits sem push e a distância até a `develop` ou a `main`.
 - **Servidores MCP do Claude:** quais estão conectados, quais falharam e quantas chamadas cada um recebeu.
 - **Gemini, OpenCode e Ollama:** CPU, memória, sessões e processos, quando estão abertos.
 
-O hardware é lido 4 vezes por segundo, e os processos e as sessões, 1 vez por segundo.
+O hardware é lido 4 vezes por segundo, e os processos e as sessões, 1 vez por segundo. O Git é lido a cada 5 segundos.
+
+A seção Worktrees destaca o que pede atenção:
+
+- duas ou mais sessões trabalhando ao mesmo tempo na mesma pasta
+- conflito, ou merge, rebase, cherry-pick ou revert não concluído
+- trabalho sem commit ou sem push, sem sessão aberta há mais de 1 hora
+- worktree cuja pasta não existe mais
 
 ## O que controla
 
 | Ação | O que faz |
 |---|---|
-| **Avisos do GNOME** | Avisa quando uma sessão espera por você há 5 segundos, quando termina uma tarefa de mais de 30 segundos e quando a CPU ou a GPU fica acima de 90 °C por 10 segundos |
+| **Avisos do GNOME** | Avisa quando uma sessão espera por você há 5 segundos, quando termina uma tarefa de mais de 30 segundos, quando duas sessões trabalham na mesma pasta e quando a CPU ou a GPU fica acima de 90 °C por 10 segundos |
 | **Modo econômico** | Faz a sessão e tudo o que ela abriu cederem a CPU quando outro programa precisa |
 | **Limites** | Define um teto de CPU e de memória para a sessão. Acima do teto de memória, ela fica lenta, mas não é encerrada |
 | **Encerrar** | Pede para a sessão sair, com confirmação e sem forçar |
@@ -39,6 +47,7 @@ Bom saber:
 ## Pré-requisitos
 
 - **Para usar:** Linux de 64 bits com systemd e um ambiente gráfico, de preferência o GNOME. O que mais ele precisa é instalado junto com o pacote.
+- **Opcional:** Git, para a seção Worktrees. Sem ele, ela não aparece.
 - **Opcional:** placa AMD com o driver `amdgpu`, para os dados da GPU. Com outra placa, essa parte não aparece.
 
 O Sinapse tem pacote para **Fedora** (`.rpm`) e **Ubuntu 22.04 ou mais novo** (`.deb`). Foi desenvolvido no Fedora 42 com GNOME; no Ubuntu, foi testado só em containers.
@@ -67,6 +76,7 @@ O Sinapse usa [Tauri 2](https://tauri.app): a coleta é em Rust, e a interface, 
 | Sessões do Claude | `~/.claude/sessions` e `~/.claude/projects` |
 | Servidores MCP do Claude | `~/.cache/claude-cli-nodejs` |
 | Sessões do Codex | `~/.codex/sessions` e `~/.codex/session_index.jsonl` |
+| Worktrees | Comando `git`, só com leitura |
 | Modo econômico e limites | systemd do seu usuário |
 
 ### Como a conta é feita
@@ -76,6 +86,9 @@ O Sinapse usa [Tauri 2](https://tauri.app): a coleta é em Rust, e a interface, 
 - A memória é a soma dos processos. O que eles compartilham conta mais de uma vez, então o valor real é um pouco menor.
 - Quando o modelo roda na nuvem, aparece só o que a ferramenta executa neste computador.
 - O Codex não registra o uso de skills. O número vem dos arquivos `SKILL.md` que ele abriu.
+- As linhas são a diferença para o último commit. Um arquivo novo conta como arquivo; suas linhas só contam depois do `git add`.
+- Commits sem push e a distância até a base valem pelo último `git fetch`, que o Sinapse não faz por conta própria.
+- O stash é do projeto inteiro, não de uma worktree.
 - O estado do MCP é o último que o Claude registrou, não um teste feito na hora.
 
 ### Limites por sessão
@@ -90,6 +103,7 @@ systemctl --user list-units 'sinapse-*'
 
 - Os registros do Claude e do Codex contêm as conversas inteiras. O Sinapse os lê sem alterar e aproveita só os campos do painel.
 - Perguntas, respostas e comandos não são guardados nem exibidos. Os títulos das tarefas aparecem, e você pode ocultá-los.
+- Do Git, o painel mostra nomes de projeto, pasta e branch, e contagens. Nomes de arquivos e mensagens de commit não aparecem.
 - As métricas não são gravadas nem enviadas. Ficam salvas só as suas preferências de avisos e de exibição.
 
 Esses registros são formatos internos e podem mudar numa atualização do Claude ou do Codex. Se isso acontecer, algumas informações podem sumir dos cartões.
@@ -111,15 +125,17 @@ cargo test --test control -- --ignored      # limites e saída, com o systemd re
 cargo clippy --all-targets -- -D warnings   # lint
 cargo run --example coleta                  # imprime as métricas em JSON
 cargo run --example sessoes                 # imprime as sessões abertas em JSON
+cargo run --example projetos                # imprime as worktrees em JSON
 ```
 
-Os testes com o systemd usam processos criados por eles e não tocam nas suas sessões. A saída de `sessoes` inclui títulos e pastas; confira antes de compartilhar.
+Os testes com o systemd usam processos criados por eles e não tocam nas suas sessões. As saídas de `sessoes` e `projetos` incluem títulos, pastas ou branches; confira antes de compartilhar.
 
 | Pasta | O que tem |
 |---|---|
 | `src/` | Interface |
 | `src-tauri/src/metrics/` | Hardware e uso por IA |
 | `src-tauri/src/sessions/` | Sessões, subagentes, skills e MCP |
+| `src-tauri/src/git/` | Worktrees e trabalho pendente |
 | `src-tauri/src/control/` | Limites e encerramento |
 | `src-tauri/src/notices.rs` | Avisos do GNOME |
 
