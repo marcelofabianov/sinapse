@@ -1,13 +1,29 @@
-# Como gerar o pacote e instalar
+# Como instalar ou gerar o pacote
 
-Ainda não há pacotes prontos para baixar. Você gera o pacote da sua distro a partir do código e o instala como qualquer outro. A primeira compilação leva alguns minutos.
+Há dois caminhos: baixar o pacote pronto, que é o mais simples, ou gerar o seu a partir do código.
 
+- [Baixar e instalar](#baixar-e-instalar)
 - [Pré-requisitos](#pré-requisitos)
-- [Fedora](#fedora)
-- [Ubuntu](#ubuntu)
+- [Gerar no Fedora](#gerar-no-fedora)
+- [Gerar no Ubuntu](#gerar-no-ubuntu)
 - [Outras distros](#outras-distros)
 - [Atualizar e remover](#atualizar-e-remover)
 - [Problemas comuns](#problemas-comuns)
+
+## Baixar e instalar
+
+Baixe o arquivo da sua distro na [página da versão mais nova](https://github.com/marcelofabianov/sinapse/releases/latest). Depois, na pasta do download:
+
+```bash
+sudo dnf install ./Sinapse-*.rpm     # Fedora
+sudo apt install ./Sinapse_*.deb     # Ubuntu
+```
+
+Para conferir se o download está íntegro, baixe também o `SHA256SUMS` e rode:
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS
+```
 
 ## Pré-requisitos
 
@@ -43,7 +59,7 @@ Confira antes de continuar:
 rustc --version && node --version && pnpm --version
 ```
 
-## Fedora
+## Gerar no Fedora
 
 **1. Instale as bibliotecas:**
 
@@ -66,7 +82,7 @@ pnpm tauri build --bundles rpm
 sudo dnf install ./src-tauri/target/release/bundle/rpm/Sinapse-*.rpm
 ```
 
-## Ubuntu
+## Gerar no Ubuntu
 
 **1. Instale as bibliotecas:**
 
@@ -110,7 +126,9 @@ Procure por **Sinapse** no menu de aplicativos ou rode `sinapse` no terminal.
 
 ## Atualizar e remover
 
-Para atualizar, dentro da pasta do projeto, rode `git pull` e `pnpm install`, gere o pacote de novo e instale-o. Se a versão não tiver mudado, use `sudo dnf reinstall` ou `sudo apt install --reinstall` com o mesmo arquivo. Apague antes os pacotes antigos da pasta `bundle`.
+Para atualizar com o pacote pronto, baixe o novo e instale-o do mesmo jeito.
+
+Se você gera o seu, dentro da pasta do projeto, rode `git pull` e `pnpm install`, gere o pacote de novo e instale-o. Se a versão não tiver mudado, use `sudo dnf reinstall` ou `sudo apt install --reinstall` com o mesmo arquivo. Apague antes os pacotes antigos da pasta `bundle`.
 
 Para remover:
 
@@ -123,7 +141,7 @@ sudo apt remove sinapse   # Ubuntu
 
 | Sistema | Compila e passa nos testes | Instala e abre | Uso real |
 |---|---|---|---|
-| Fedora 42 com GNOME | Sim | Abre; a instalação do pacote foi só simulada | Onde é desenvolvido |
+| Fedora 42 com GNOME | Sim | Abre; a instalação do pacote foi só simulada | Sim |
 | Fedora 43 | Sim | Sim, em container | Ainda não testado |
 | Ubuntu 24.04 | Sim | Sim, em container | Ainda não testado |
 | Ubuntu 22.04 | Sim | Sim, em container | Ainda não testado |
