@@ -3,6 +3,7 @@ pub mod git;
 pub mod github;
 pub mod metrics;
 mod notices;
+pub mod quotas;
 pub mod sessions;
 
 use std::collections::HashMap;
