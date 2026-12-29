@@ -11,11 +11,14 @@ As mudanças do Sinapse, da mais nova para a mais antiga. As versões seguem o [
 - **Aviso do GNOME** quando duas sessões trabalham na mesma pasta, com opção de desligar.
 - **Cartão da sessão:** mostra de qual projeto é a worktree.
 - **Espaços:** mostram só as sessões, as worktrees e os servidores MCP das pastas que você escolher.
+- **Limites das IAs:** cota do Claude e do Codex no topo do painel, com horário do reinício e botão de atualizar.
+- **Aviso do GNOME** quando um limite passa de 80% e de 95%.
 - **GitHub por espaço, desligado por padrão:** PRs, issues, CI, revisões e alertas de segurança dos projetos abertos, com a conta do `gh` que você escolher.
 - **Avisos do GNOME sobre PRs:** CI que falhou, aprovação, mudanças pedidas e conflito.
 
 ### Mudou
 
+- **Uso da CPU por IA:** agora fica logo abaixo do hardware.
 - **Seções que abrem e fecham:** fechadas, mostram o resumo e os alertas. Worktrees, uso da CPU e servidores MCP começam fechados.
 - **Cartões de sessão compactos:** modelo, tokens, skills, limites e encerramento ficam em **Detalhes e controles**.
 - **Opções de avisos:** agora ficam no botão **Avisos**, no topo.
