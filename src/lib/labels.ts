@@ -1,4 +1,6 @@
-import type { McpStatus, Session, SessionState } from './types';
+import type {
+  GitOperation, McpStatus, Session, SessionState, Worktree, WorktreeAlert,
+} from './types';
 
 const ACTIONS: Record<string, string> = {
   Bash: 'Rodando um comando',
@@ -46,3 +48,29 @@ export function serverName(name: string): string {
 export const folderName = (path: string) => path.split('/').filter(Boolean).pop() ?? path;
 
 export const modelName = (model: string) => model.replace(/^claude-/, '');
+
+const OPERATIONS: Record<GitOperation, string> = {
+  merge: 'Merge',
+  rebase: 'Rebase',
+  cherryPick: 'Cherry-pick',
+  revert: 'Revert',
+};
+
+export function alertText(alert: WorktreeAlert, worktree: Worktree): string {
+  switch (alert) {
+    case 'sharedFolder':
+      return 'Duas ou mais sessões trabalham aqui ao mesmo tempo. Uma pode sobrescrever a outra.';
+    case 'conflict':
+      return worktree.operation
+        ? `${OPERATIONS[worktree.operation]} parado por conflito.`
+        : 'Há arquivos em conflito.';
+    case 'unfinished':
+      return `${worktree.operation ? OPERATIONS[worktree.operation] : 'Operação'} em andamento, ainda não concluído.`;
+    case 'atRisk':
+      return 'Trabalho sem commit ou sem push, sem sessão aberta há mais de 1 hora.';
+    case 'missing':
+      return 'A pasta não existe mais, mas o Git ainda a registra.';
+  }
+}
+
+export const SERIOUS_ALERTS: WorktreeAlert[] = ['sharedFolder', 'conflict'];

@@ -81,3 +81,34 @@ export interface Session {
   usage: Usage;
   limits: Limits;
 }
+
+export type WorktreeAlert = 'sharedFolder' | 'conflict' | 'unfinished' | 'atRisk' | 'missing';
+export type GitOperation = 'merge' | 'rebase' | 'cherryPick' | 'revert';
+
+export interface Worktree {
+  directory: string;
+  isMain: boolean;
+  branch: string | null;
+  sessions: string[];
+  changes: {
+    addedLines: number;
+    removedLines: number;
+    newFiles: number;
+    modifiedFiles: number;
+    conflicts: number;
+  } | null;
+  operation: GitOperation | null;
+  unpushed: number | null;
+  ahead: number | null;
+  behind: number | null;
+  lastCommitAt: number | null;
+  alerts: WorktreeAlert[];
+}
+
+export interface Project {
+  name: string;
+  directory: string;
+  base: string | null;
+  stashes: number;
+  worktrees: Worktree[];
+}
