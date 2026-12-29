@@ -78,6 +78,11 @@
     <label><input type="checkbox" bind:checked={preferences.finished} /> uma tarefa longa terminar</label>
     <label><input type="checkbox" bind:checked={preferences.heat} /> a CPU ou a GPU passar de 90 °C</label>
     <label><input type="checkbox" bind:checked={preferences.sharedFolder} /> duas sessões usarem a mesma pasta</label>
+    {#if preferences.spaces.some((space) => space.account)}
+      <label><input type="checkbox" bind:checked={preferences.pullChecks} /> o CI de uma PR falhar</label>
+      <label><input type="checkbox" bind:checked={preferences.pullReview} /> uma PR for aprovada ou pedirem mudanças</label>
+      <label><input type="checkbox" bind:checked={preferences.pullConflict} /> uma PR ficar com conflito</label>
+    {/if}
   </div>
   <footer><button type="button" onclick={() => noticesDialog?.close()}>Fechar</button></footer>
 </dialog>

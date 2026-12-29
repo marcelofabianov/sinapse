@@ -39,6 +39,17 @@ Um espaço mostra só as sessões, as worktrees e os servidores MCP das pastas q
 - Os avisos do GNOME valem para todos os espaços.
 - Gemini, OpenCode e Ollama só aparecem em **Todos**, porque o Sinapse não sabe em que pasta eles estão.
 
+## GitHub (opcional)
+
+O GitHub começa desligado. Para ligar, abra **Editar espaços**, clique em **Ligar ao GitHub…** e escolha uma das contas do seu [`gh`](https://cli.github.com). Cada espaço usa a conta dele, então os projetos do trabalho não são consultados com a conta pessoal.
+
+- **Por projeto:** PRs e issues abertas, última versão, CI da branch principal e alertas de segurança.
+- **Por worktree:** a PR da branch, com CI, revisão, conversas abertas e conflito com a base.
+- **Para você:** quantas PRs esperam a sua revisão e quantas issues estão com você.
+- **Avisos do GNOME:** CI de uma PR que falhou, PR aprovada ou com mudanças pedidas e PR com conflito.
+
+O Sinapse consulta só os projetos com sessão aberta, a cada 2 minutos ou quando você clica em **Atualizar**. Ele não altera nada no GitHub.
+
 ## O que controla
 
 | Ação | O que faz |
@@ -60,6 +71,7 @@ Bom saber:
 
 - **Para usar:** Linux de 64 bits com systemd e um ambiente gráfico, de preferência o GNOME. O que mais ele precisa é instalado junto com o pacote.
 - **Opcional:** Git, para a seção Worktrees. Sem ele, ela não aparece.
+- **Opcional:** [`gh`](https://cli.github.com) com pelo menos uma conta, para os dados do GitHub.
 - **Opcional:** placa AMD com o driver `amdgpu`, para os dados da GPU. Com outra placa, essa parte não aparece.
 
 O Sinapse tem pacote para **Fedora** (`.rpm`) e **Ubuntu 22.04 ou mais novo** (`.deb`). Foi desenvolvido no Fedora 42 com GNOME; no Ubuntu, foi testado só em containers.
@@ -79,7 +91,7 @@ O **[guia de instalação](INSTALACAO.md)** mostra também como gerar o pacote a
 
 ## Como funciona
 
-O Sinapse usa [Tauri 2](https://tauri.app): a coleta é em Rust, e a interface, em Svelte e TypeScript. Ele não usa root e não acessa a internet.
+O Sinapse usa [Tauri 2](https://tauri.app): a coleta é em Rust, e a interface, em Svelte e TypeScript. Ele não usa root e só acessa a internet se você ligar o GitHub.
 
 | Parte | De onde vem |
 |---|---|
@@ -89,6 +101,7 @@ O Sinapse usa [Tauri 2](https://tauri.app): a coleta é em Rust, e a interface, 
 | Servidores MCP do Claude | `~/.cache/claude-cli-nodejs` |
 | Sessões do Codex | `~/.codex/sessions` e `~/.codex/session_index.jsonl` |
 | Worktrees | Comando `git`, só com leitura |
+| GitHub | Comando `gh`, só com leitura |
 | Modo econômico e limites | systemd do seu usuário |
 
 ### Como a conta é feita
@@ -100,6 +113,8 @@ O Sinapse usa [Tauri 2](https://tauri.app): a coleta é em Rust, e a interface, 
 - O Codex não registra o uso de skills. O número vem dos arquivos `SKILL.md` que ele abriu.
 - As linhas são a diferença para o último commit. Um arquivo novo conta como arquivo; suas linhas só contam depois do `git add`.
 - Commits sem push e a distância até a base valem pelo último `git fetch`, que o Sinapse não faz por conta própria.
+- A PR de uma worktree é a PR aberta com o nome da branch. PRs de forks ficam de fora.
+- Os alertas de segurança só aparecem se a conta tiver permissão para vê-los.
 - O stash é do projeto inteiro, não de uma worktree.
 - O estado do MCP é o último que o Claude registrou, não um teste feito na hora.
 
@@ -116,7 +131,8 @@ systemctl --user list-units 'sinapse-*'
 - Os registros do Claude e do Codex contêm as conversas inteiras. O Sinapse os lê sem alterar e aproveita só os campos do painel.
 - Perguntas, respostas e comandos não são guardados nem exibidos. Os títulos das tarefas aparecem, e você pode ocultá-los.
 - Do Git, o painel mostra nomes de projeto, pasta e branch, e contagens. Nomes de arquivos e mensagens de commit não aparecem.
-- As métricas não são gravadas nem enviadas. Ficam salvas só as suas preferências: avisos, seções abertas e espaços, com o nome e as pastas de cada um.
+- Com o GitHub ligado, o Sinapse envia a ele o nome do repositório e das branches em uso, com a conta que você escolheu. O token vem do `gh` a cada consulta e não é guardado nem exibido.
+- As métricas não são gravadas nem enviadas. Ficam salvas só as suas preferências: avisos, seções abertas e espaços, com o nome, as pastas e a conta do GitHub de cada um.
 
 Esses registros são formatos internos e podem mudar numa atualização do Claude ou do Codex. Se isso acontecer, algumas informações podem sumir dos cartões.
 
@@ -139,9 +155,10 @@ cargo clippy --all-targets -- -D warnings   # lint
 cargo run --example coleta                  # imprime as métricas em JSON
 cargo run --example sessoes                 # imprime as sessões abertas em JSON
 cargo run --example projetos                # imprime as worktrees em JSON
+cargo run --example github -- <conta>       # consulta o GitHub e imprime em JSON
 ```
 
-Os testes com o systemd usam processos criados por eles e não tocam nas suas sessões. As saídas de `sessoes` e `projetos` incluem títulos, pastas ou branches; confira antes de compartilhar.
+Os testes com o systemd usam processos criados por eles e não tocam nas suas sessões. As saídas de `sessoes`, `projetos` e `github` incluem títulos, pastas ou branches; confira antes de compartilhar.
 
 | Pasta | O que tem |
 |---|---|
@@ -149,6 +166,7 @@ Os testes com o systemd usam processos criados por eles e não tocam nas suas se
 | `src-tauri/src/metrics/` | Hardware e uso por IA |
 | `src-tauri/src/sessions/` | Sessões, subagentes, skills e MCP |
 | `src-tauri/src/git/` | Worktrees e trabalho pendente |
+| `src-tauri/src/github/` | PRs, issues e CI, pelo `gh` |
 | `src-tauri/src/control/` | Limites e encerramento |
 | `src-tauri/src/notices.rs` | Avisos do GNOME |
 

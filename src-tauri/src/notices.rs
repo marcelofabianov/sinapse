@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 
 use crate::git::{Alert, Project};
+use crate::github::{Checks, ProjectReport, PullRequest, Review};
 use crate::metrics::{AgentKind, Snapshot};
 use crate::sessions::{Session, SessionState};
 
@@ -28,6 +29,9 @@ pub struct Preferences {
     finished: bool,
     heat: bool,
     shared_folder: bool,
+    pull_checks: bool,
+    pull_review: bool,
+    pull_conflict: bool,
     /// Hides titles and folders, as in the window.
     discreet: bool,
 }
@@ -176,6 +180,80 @@ fn shared_folder(project: &Project, discreet: bool) -> Notice {
     }
 }
 
+/// Last known state of the pull requests, by project.
+#[derive(Default)]
+pub struct PullWatch(HashMap<PathBuf, HashMap<u64, PullRequest>>);
+
+impl PullWatch {
+    pub fn observe(&mut self, projects: &[ProjectReport], preferences: Preferences) -> Vec<Notice> {
+        let mut notices = Vec::new();
+        for project in projects {
+            // Without an answer, the last known state is still the best one.
+            let Some(repository) = &project.repository else {
+                continue;
+            };
+            let first_reading = !self.0.contains_key(&project.directory);
+            let known = self.0.entry(project.directory.clone()).or_default();
+            known.retain(|number, _| repository.branches.iter().any(|now| now.number == *number));
+            for pull in &repository.branches {
+                let mut now = pull.clone();
+                let before = known.get(&pull.number);
+                now.conflicting = now.conflicting.or(before.and_then(|pull| pull.conflicting));
+                if !first_reading {
+                    notices.extend(
+                        news(before, &now, preferences)
+                            .map(|title| pull_notice(title, project, &now, preferences.discreet)),
+                    );
+                }
+                known.insert(pull.number, now);
+            }
+        }
+        notices
+    }
+}
+
+fn news(
+    before: Option<&PullRequest>,
+    now: &PullRequest,
+    preferences: Preferences,
+) -> impl Iterator<Item = &'static str> {
+    let checks = before.and_then(|pull| pull.checks) != now.checks;
+    let review = before.and_then(|pull| pull.review) != now.review;
+    let conflict = before.and_then(|pull| pull.conflicting) != now.conflicting;
+    [
+        (
+            preferences.pull_checks && checks && now.checks == Some(Checks::Failed),
+            "O CI de uma PR falhou",
+        ),
+        (
+            preferences.pull_review && review && now.review == Some(Review::Approved),
+            "PR aprovada",
+        ),
+        (
+            preferences.pull_review && review && now.review == Some(Review::ChangesRequested),
+            "Pediram mudanças numa PR",
+        ),
+        (
+            preferences.pull_conflict && conflict && now.conflicting == Some(true),
+            "PR com conflito",
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(applies, title)| applies.then_some(title))
+}
+
+fn pull_notice(title: &str, project: &ProjectReport, pull: &PullRequest, discreet: bool) -> Notice {
+    let folder = project.directory.file_name().unwrap_or_default();
+    Notice {
+        title: title.to_owned(),
+        body: if discreet {
+            "Abra o Sinapse para ver qual PR.".to_owned()
+        } else {
+            format!("{}: PR nº {}", folder.to_string_lossy(), pull.number)
+        },
+    }
+}
+
 #[derive(Default)]
 struct Heat {
     hot_since: Option<Instant>,
@@ -231,12 +309,16 @@ impl HeatWatch {
 mod tests {
     use super::*;
     use crate::git::Worktree;
+    use crate::github::{Failure, Repository};
 
     const ALL: Preferences = Preferences {
         waiting: true,
         finished: true,
         heat: true,
         shared_folder: true,
+        pull_checks: true,
+        pull_review: true,
+        pull_conflict: true,
         discreet: false,
     };
 
@@ -322,6 +404,7 @@ mod tests {
         Project {
             name: "loja".into(),
             directory: "/p/loja".into(),
+            repository: None,
             base: None,
             stashes: 0,
             worktrees: vec![Worktree {
@@ -360,6 +443,108 @@ mod tests {
         };
         assert!(!body(discreet).unwrap().contains("loja"));
         assert_eq!(body(Preferences::default()), None);
+    }
+
+    fn pull(checks: Checks, review: Option<Review>, conflicting: Option<bool>) -> PullRequest {
+        PullRequest {
+            branch: "frete".into(),
+            number: 12,
+            draft: false,
+            checks: Some(checks),
+            review,
+            open_threads: 0,
+            conflicting,
+        }
+    }
+
+    fn report(branches: Vec<PullRequest>) -> ProjectReport {
+        ProjectReport {
+            directory: "/p/loja".into(),
+            repository: Some(Repository {
+                branches,
+                ..Repository::default()
+            }),
+            error: None,
+        }
+    }
+
+    /// Feeds the readings in order and returns the titles announced by each.
+    fn pulls(steps: Vec<ProjectReport>, preferences: Preferences) -> Vec<Vec<String>> {
+        let mut watch = PullWatch::default();
+        let mut titles = |step| -> Vec<String> {
+            let notices = watch.observe(&[step], preferences);
+            notices.into_iter().map(|notice| notice.title).collect()
+        };
+        steps.into_iter().map(&mut titles).collect()
+    }
+
+    const NOTHING: [&str; 0] = [];
+
+    #[test]
+    fn announces_what_changed_in_a_pull_request() {
+        let steps = vec![
+            report(vec![pull(Checks::Running, None, None)]),
+            report(vec![pull(Checks::Failed, None, Some(false))]),
+            report(vec![pull(
+                Checks::Failed,
+                Some(Review::Approved),
+                Some(true),
+            )]),
+            report(vec![pull(
+                Checks::Failed,
+                Some(Review::Approved),
+                Some(true),
+            )]),
+            report(vec![pull(
+                Checks::Passed,
+                Some(Review::ChangesRequested),
+                Some(true),
+            )]),
+        ];
+        let titles = pulls(steps, ALL);
+        assert_eq!(titles[0], NOTHING);
+        assert_eq!(titles[1], ["O CI de uma PR falhou"]);
+        assert_eq!(titles[2], ["PR aprovada", "PR com conflito"]);
+        assert_eq!(titles[3], NOTHING);
+        assert_eq!(titles[4], ["Pediram mudanças numa PR"]);
+    }
+
+    #[test]
+    fn problems_from_before_are_not_news_even_after_an_outage() {
+        let failed = || report(vec![pull(Checks::Failed, None, Some(true))]);
+        let offline = ProjectReport {
+            directory: "/p/loja".into(),
+            repository: None,
+            error: Some(Failure::Offline),
+        };
+        let unknown = report(vec![pull(Checks::Failed, None, None)]);
+        let titles = pulls(vec![failed(), offline, failed(), unknown, failed()], ALL);
+        assert!(titles.iter().all(Vec::is_empty), "{titles:?}");
+    }
+
+    #[test]
+    fn pull_request_notices_respect_preferences() {
+        let steps = || {
+            vec![
+                report(vec![pull(Checks::Running, None, Some(false))]),
+                report(vec![pull(Checks::Failed, None, Some(true))]),
+            ]
+        };
+        assert_eq!(pulls(steps(), Preferences::default())[1], NOTHING);
+        let body = |preferences| {
+            let mut watch = PullWatch::default();
+            let mut last = Vec::new();
+            for step in steps() {
+                last = watch.observe(&[step], preferences);
+            }
+            last[0].body.clone()
+        };
+        assert_eq!(body(ALL), "loja: PR nº 12");
+        let discreet = Preferences {
+            discreet: true,
+            ..ALL
+        };
+        assert!(!body(discreet).contains("loja"));
     }
 
     #[test]

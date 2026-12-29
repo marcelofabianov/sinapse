@@ -1,5 +1,5 @@
 import type {
-  GitOperation, McpStatus, Session, SessionState, Worktree, WorktreeAlert,
+  Checks, GithubFailure, GitOperation, McpStatus, PullRequest, Review, Session, SessionState, Worktree, WorktreeAlert,
 } from './types';
 
 const ACTIONS: Record<string, string> = {
@@ -74,3 +74,26 @@ export function alertText(alert: WorktreeAlert, worktree: Worktree): string {
 }
 
 export const SERIOUS_ALERTS: WorktreeAlert[] = ['sharedFolder', 'conflict'];
+
+export const GITHUB_FAILURES: Record<GithubFailure, string> = {
+  noGh: 'O gh não está instalado.',
+  loggedOut: 'A conta não está mais no gh. Entre de novo com gh auth login.',
+  noAccess: 'Esta conta não vê o repositório. Escolha outra em Editar espaços.',
+  offline: 'Sem conexão com o GitHub.',
+  failed: 'O GitHub não respondeu como esperado.',
+};
+
+export const CHECKS: Record<Checks, { label: string; color: string; icon: string }> = {
+  passed: { label: 'CI passou', color: 'var(--good)', icon: '●' },
+  failed: { label: 'CI falhou', color: 'var(--critical)', icon: '▲' },
+  running: { label: 'CI rodando', color: 'var(--ink-2)', icon: '○' },
+};
+
+export const REVIEWS: Record<Review, { label: string; color: string; icon: string }> = {
+  approved: { label: 'Aprovada', color: 'var(--good)', icon: '●' },
+  changesRequested: { label: 'Mudanças pedidas', color: 'var(--warning)', icon: '▲' },
+  required: { label: 'Esperando revisão', color: 'var(--ink-2)', icon: '○' },
+};
+
+export const needsWork = (pull: PullRequest) =>
+  pull.checks === 'failed' || pull.review === 'changesRequested' || pull.conflicting === true;

@@ -112,3 +112,37 @@ export interface Project {
   stashes: number;
   worktrees: Worktree[];
 }
+
+export type Checks = 'passed' | 'failed' | 'running';
+export type Review = 'approved' | 'changesRequested' | 'required';
+export type GithubFailure = 'noGh' | 'loggedOut' | 'noAccess' | 'offline' | 'failed';
+
+export interface PullRequest {
+  branch: string;
+  number: number;
+  draft: boolean;
+  checks: Checks | null;
+  review: Review | null;
+  openThreads: number;
+  conflicting: boolean | null;
+}
+
+export interface Repository {
+  issues: number;
+  pullRequests: number;
+  release: string | null;
+  checks: Checks | null;
+  securityAlerts: number;
+  branches: PullRequest[];
+}
+
+export interface GithubReport {
+  checkedAt: number;
+  accounts: {
+    login: string;
+    reviewRequests: number;
+    assignedIssues: number;
+    error: GithubFailure | null;
+  }[];
+  projects: { directory: string; repository: Repository | null; error: GithubFailure | null }[];
+}
