@@ -1,0 +1,143 @@
+<script lang="ts">
+  import SessionControls from './SessionControls.svelte';
+  import { bytes, compact, duration, percent, plural } from './format';
+  import { STATES, action, folderName, modelName } from './labels';
+  import { AGENTS } from './theme';
+  import type { Session } from './types';
+
+  let { session, now, discreet }: { session: Session; now: number; discreet: boolean } = $props();
+
+  const state = $derived(STATES[session.state]);
+  const elapsed = $derived(
+    session.stateSince ? duration(Math.max(0, Math.round((now - session.stateSince) / 1000))) : '',
+  );
+  const context = $derived.by(() => {
+    if (session.contextTokens === null) return '—';
+    const tokens = compact(session.contextTokens);
+    if (!session.contextWindow) return tokens;
+    return `${tokens} (${percent(Math.round((session.contextTokens / session.contextWindow) * 100))})`;
+  });
+  const connected = $derived(session.mcp?.filter((server) => server.status === 'connected').length);
+  const subagents = $derived(
+    session.subagentsActive > 0
+      ? `${session.subagentsActive} de ${session.subagentsTotal} ativos`
+      : `${session.subagentsTotal}`,
+  );
+</script>
+
+<section class={['card', { idle: session.state === 'idle' }]}>
+  <header>
+    <h3><i style:background={AGENTS[session.kind].color}></i>{AGENTS[session.kind].name}</h3>
+    <span class="state">
+      <em style:color={state.color}>{state.icon}</em>
+      {state.label}{elapsed ? ` há ${elapsed}` : ''}
+    </span>
+  </header>
+
+  {#if discreet}
+    <p class="title">Detalhes ocultos</p>
+  {:else}
+    <p class="title" title={session.title}>{session.title ?? 'Sem título'}</p>
+    <p class="place" title={session.directory}>
+      {folderName(session.directory)}{session.branch ? ` · ${session.branch}` : ''}
+    </p>
+  {/if}
+  <p class="action">{action(session)}</p>
+
+  <dl>
+    <dt>Modelo</dt>
+    <dd>{session.model ? modelName(session.model) : '—'}{session.effort ? ` · ${session.effort}` : ''}</dd>
+    <dt>Contexto</dt><dd>{context}</dd>
+    <dt>Tokens gerados</dt><dd>{compact(session.outputTokens)}</dd>
+    <dt>Subagentes</dt><dd>{subagents}</dd>
+    <dt>Skills</dt><dd>{session.skills.length}</dd>
+    {#if session.mcp}
+      <dt>MCP conectados</dt><dd>{connected} de {session.mcp.length}</dd>
+    {/if}
+    {#if session.limitPercent !== null}
+      <dt>Limite da conta</dt><dd>{percent(Math.round(session.limitPercent))}</dd>
+    {/if}
+    <dt>CPU e memória</dt><dd>{percent(session.usage.cpu)} · {bytes(session.usage.memory)}</dd>
+  </dl>
+
+  {#if session.skills.length > 0}
+    <details>
+      <summary>{plural(session.skills.length, 'skill usada', 'skills usadas')}</summary>
+      <p class="skills">{session.skills.join(', ')}</p>
+    </details>
+  {/if}
+  <SessionControls {session} {discreet} />
+</section>
+
+<style>
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .idle {
+    background: none;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 8px;
+    margin-bottom: 6px;
+  }
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+  em {
+    font-style: normal;
+  }
+  .state,
+  .place,
+  dt,
+  summary,
+  .skills {
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  .title,
+  .place {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .title {
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .action {
+    font-size: 13px;
+    margin: 6px 0 10px;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 12px;
+    font-size: 13px;
+    margin-top: auto;
+  }
+  dd {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  details {
+    margin-top: 8px;
+  }
+  .skills {
+    margin-top: 4px;
+    line-height: 1.5;
+  }
+</style>
